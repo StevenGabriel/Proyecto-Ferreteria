@@ -157,32 +157,25 @@ function OnlineOrdersView() {
     return resolveClientLoyalty(selectedOrder.Cliente, selectedOrder);
   }, [selectedOrder]);
 
-  // Cálculo Dinámico de Productos según Modalidad (Con Factura vs Sin Factura)
+  // Cálculo Dinámico de Productos con precio de venta vigente
   const dynamicItems = useMemo(() => {
     if (!selectedOrder || !selectedOrder.Detalles) return [];
     return selectedOrder.Detalles.map(dt => {
       const prod = dt.Producto || {};
-      const precioConFactura = parseFloat(prod.PrecioVenta || dt.PrecioUnitario || 0);
-      const precioSinFactura = parseFloat(
-        prod.PrecioSinFactura && parseFloat(prod.PrecioSinFactura) > 0
-          ? prod.PrecioSinFactura
-          : (precioConFactura * 0.87)
-      );
-
-      const activeUnitPrice = issueInvoice ? precioConFactura : precioSinFactura;
+      const precioVenta = parseFloat(prod.PrecioVenta || dt.PrecioUnitario || 0);
+      const activeUnitPrice = precioVenta;
       const cant = parseInt(dt.Cantidad || 1);
       const activeSubtotal = activeUnitPrice * cant;
 
       return {
         ...dt,
-        precioConFactura,
-        precioSinFactura,
+        precioConFactura: precioVenta,
         activeUnitPrice,
         activeSubtotal,
         cant
       };
     });
-  }, [selectedOrder, issueInvoice]);
+  }, [selectedOrder]);
 
   const activeSubtotalSum = useMemo(() => {
     return dynamicItems.reduce((acc, it) => acc + it.activeSubtotal, 0);
@@ -201,7 +194,7 @@ function OnlineOrdersView() {
   const handleOpenReview = (order) => {
     checkCashRegister();
     setSelectedOrder(order);
-    setIssueInvoice(!!order.RequiereFactura);
+    setIssueInvoice(true);
     setBillingNit(order.NIT_CI && order.NIT_CI !== '0' ? order.NIT_CI : '');
     setBillingName(order.ClienteNombre || '');
     setShowReviewModal(true);
@@ -225,11 +218,11 @@ function OnlineOrdersView() {
 
     if (issueInvoice) {
       if (!billingNit.trim() || billingNit.trim() === '0') {
-        showToast('Para emitir Factura oficial es obligatorio ingresar un NIT o CI válido.', 'error');
+        showToast('Para emitir Comprobante nominal es obligatorio ingresar un NIT o CI válido.', 'error');
         return;
       }
       if (!billingName.trim() && !selectedOrder.ClienteNombre) {
-        showToast('Para emitir Factura oficial es obligatorio ingresar la Razón Social.', 'error');
+        showToast('Para emitir Comprobante nominal es obligatorio ingresar el Nombre o Razón Social.', 'error');
         return;
       }
     }
@@ -330,7 +323,7 @@ function OnlineOrdersView() {
         ...lastSaleReceipt,
         isInvoice: isInv
       }, { openInTab: false, download: true });
-      showToast(`Descargando ${isInv ? 'Factura SIAT' : 'Recibo Oficial'} en PDF...`, 'success');
+      showToast(`Descargando ${isInv ? 'Comprobante de Venta' : 'Nota de Entrega'} en PDF...`, 'success');
     } catch (err) {
       console.error('Error al generar PDF:', err);
       showToast('Error al generar el documento PDF.', 'error');
@@ -342,7 +335,7 @@ function OnlineOrdersView() {
     if (!lastSaleReceipt) return;
     try {
       const isInv = customIsInvoice !== null ? customIsInvoice : lastSaleReceipt.isInvoice;
-      showToast(`Abriendo visor de impresión para ${isInv ? 'Factura SIAT' : 'Recibo Oficial'}...`, 'info');
+      showToast(`Abriendo visor de impresión para ${isInv ? 'Comprobante de Venta' : 'Nota de Entrega'}...`, 'info');
       await generateInvoiceTicketPdf({
         ...lastSaleReceipt,
         isInvoice: isInv
@@ -439,7 +432,7 @@ function OnlineOrdersView() {
                   )}
                 </div>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  Verificación de transferencias QR Simple, entrega de materiales en mostrador y emisión de comprobantes SIAT.
+                  Verificación de transferencias QR Simple, entrega de materiales en mostrador y emisión de comprobantes de venta.
                 </p>
               </div>
             </div>
@@ -516,7 +509,7 @@ function OnlineOrdersView() {
               <div>
                 <p className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">Entregados con Éxito</p>
                 <p className="text-2xl font-black text-zinc-100 mt-1 font-mono tabular-nums">{stats.completados}</p>
-                <p className="text-[11px] text-zinc-500 mt-0.5">Pagos verificados y facturados</p>
+                <p className="text-[11px] text-zinc-500 mt-0.5">Pagos verificados y entregados</p>
               </div>
               <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -985,7 +978,7 @@ function OnlineOrdersView() {
                     ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25' 
                     : 'text-amber-400 bg-amber-500/10 border-amber-500/25'
                 }`}>
-                  Modalidad: {issueInvoice ? 'Con Factura SIAT (13% IVA)' : 'Sin Factura (Nota de Venta)'}
+                  Modalidad: {issueInvoice ? 'Comprobante de Venta PDF' : 'Nota de Entrega'}
                 </span>
               </div>
 
@@ -995,14 +988,7 @@ function OnlineOrdersView() {
                     <tr>
                       <th className="p-2.5">Producto</th>
                       <th className="p-2.5 text-center">Cant.</th>
-                      <th className="p-2.5 text-right">
-                        <span>P. Unit. </span>
-                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ml-1 ${
-                          issueInvoice ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'
-                        }`}>
-                          {issueInvoice ? 'Facturado' : 'Sin Fac.'}
-                        </span>
-                      </th>
+                      <th className="p-2.5 text-right">P. Unit.</th>
                       <th className="p-2.5 text-right">Subtotal</th>
                     </tr>
                   </thead>
@@ -1020,11 +1006,6 @@ function OnlineOrdersView() {
                         </td>
                         <td className="p-2.5 text-right font-mono tabular-nums">
                           <span className="font-bold text-zinc-100">Bs. {dt.activeUnitPrice.toFixed(2)}</span>
-                          {!issueInvoice && dt.precioConFactura > dt.activeUnitPrice && (
-                            <span className="block text-[10px] text-zinc-500 line-through">
-                              Bs. {dt.precioConFactura.toFixed(2)}
-                            </span>
-                          )}
                         </td>
                         <td className="p-2.5 text-right font-bold text-zinc-100 font-mono tabular-nums">
                           Bs. {dt.activeSubtotal.toFixed(2)}
@@ -1038,7 +1019,7 @@ function OnlineOrdersView() {
               {/* Totales Dinámicos y Comparación */}
               <div className="bg-[#0c0e12] p-4 rounded-xl border border-zinc-800/80 space-y-2 text-xs">
                 <div className="flex justify-between text-zinc-400">
-                  <span>Subtotal ({issueInvoice ? 'Tarifa con Factura' : 'Tarifa sin Factura'}):</span>
+                  <span>Subtotal:</span>
                   <span className="font-mono tabular-nums text-zinc-200 font-bold">Bs. {activeSubtotalSum.toFixed(2)}</span>
                 </div>
 
@@ -1052,10 +1033,10 @@ function OnlineOrdersView() {
                 <div className="flex justify-between items-baseline pt-2 border-t border-zinc-800 font-black">
                   <div>
                     <span className="text-zinc-100 text-sm block">
-                      {issueInvoice ? 'Total Factura Fiscal (SIAT):' : 'Total Nota de Venta (Sin Factura):'}
+                      {issueInvoice ? 'Total Comprobante de Venta:' : 'Total Nota de Entrega:'}
                     </span>
                     <span className="text-[10px] text-zinc-500 font-normal">
-                      {issueInvoice ? 'Genera crédito fiscal IVA (13%)' : 'Comprobante interno de entrega en mostrador'}
+                      Comprobante de control comercial interno en PDF
                     </span>
                   </div>
                   <span className="text-amber-400 text-lg font-mono tabular-nums">
@@ -1065,27 +1046,13 @@ function OnlineOrdersView() {
 
                 {/* Comparación con el monto QR inicial */}
                 <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between text-[11px]">
-                  <span className="text-zinc-400">Importe abonado inicialmente por QR:</span>
+                  <span className="text-zinc-400">Importe registrado en el pedido:</span>
                   <span className="font-mono tabular-nums font-bold text-zinc-200">Bs. {parseFloat(selectedOrder.Total || 0).toFixed(2)}</span>
                 </div>
-
-                {!issueInvoice && parseFloat(selectedOrder.Total || 0) > activeFinalTotal && (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-300 flex items-start gap-2">
-                    <svg className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <div>
-                      <strong>Ajuste por Modalidad Sin Factura:</strong> El importe neto sin IVA es <strong className="text-zinc-100 font-mono tabular-nums">Bs. {activeFinalTotal.toFixed(2)}</strong>.
-                      <span className="block text-zinc-100 font-mono tabular-nums font-bold mt-0.5">
-                        Diferencia a reintegrar al cliente en mostrador: Bs. {(parseFloat(selectedOrder.Total || 0) - activeFinalTotal).toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
 
-            {/* Opciones de Facturación al Entregar (solo si está PENDIENTE) */}
+            {/* Opciones de Comprobante al Entregar (solo si está PENDIENTE) */}
             {selectedOrder.EstadoPedido === 'PENDIENTE' && (
               <div className="p-4 rounded-xl bg-[#0c0e12] border border-zinc-800/80 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-zinc-800/80">
@@ -1094,12 +1061,12 @@ function OnlineOrdersView() {
                       <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                       </svg>
-                      <span>Documento de Salida: {issueInvoice ? 'Factura Computarizada SIAT' : 'Nota de Venta (Sin Factura)'}</span>
+                      <span>Documento de Salida: {issueInvoice ? 'Comprobante de Venta PDF' : 'Nota de Entrega'}</span>
                     </h4>
                     <p className="text-[11px] text-zinc-400 mt-0.5">
                       {issueInvoice
-                        ? 'Se aplicará tarifa facturada y se emitirá factura fiscal.'
-                        : 'Se aplicará tarifa sin factura (13% de descuento tributario).'}
+                        ? 'Se registrará en el historial de comprobantes con los datos del cliente.'
+                        : 'Se emitirá una nota de entrega rápida en mostrador.'}
                     </p>
                   </div>
 
@@ -1111,7 +1078,7 @@ function OnlineOrdersView() {
                       className="w-4 h-4 rounded border-zinc-700 bg-[#0c0e12] cursor-pointer accent-amber-500"
                     />
                     <span className={`text-xs font-bold select-none ${issueInvoice ? 'text-amber-400' : 'text-zinc-400'}`}>
-                      Emitir Factura SIAT (13% IVA)
+                      Emitir Comprobante Nominal
                     </span>
                   </label>
                 </div>
@@ -1119,7 +1086,7 @@ function OnlineOrdersView() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <label className="block text-[11px] font-bold text-zinc-400 mb-1">
-                      {issueInvoice ? 'Razón Social / Nombre en Factura' : 'Nombre del Cliente (Recibo)'}
+                      Nombre / Razón Social
                     </label>
                     <input
                       type="text"
@@ -1131,13 +1098,13 @@ function OnlineOrdersView() {
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-zinc-400 mb-1">
-                      {issueInvoice ? 'NIT / CI para Facturación' : 'C.I. / NIT (Opcional)'}
+                      {issueInvoice ? 'NIT / CI del Cliente' : 'C.I. / NIT (Opcional)'}
                     </label>
                     <input
                       type="text"
                       value={billingNit}
                       onChange={(e) => setBillingNit(e.target.value)}
-                      placeholder="0 para Sin Factura"
+                      placeholder="0 para Sin Nombre"
                       className="w-full bg-[#12151c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-amber-500 transition-colors font-mono tabular-nums"
                     />
                   </div>
@@ -1273,7 +1240,7 @@ function OnlineOrdersView() {
                 </span>
                 <div>
                   <h3 className="font-extrabold text-sm text-zinc-900">
-                    {lastSaleReceipt.isInvoice ? 'Factura Oficial Emitida' : 'Recibo Oficial de Entrega'}
+                    {lastSaleReceipt.isInvoice ? 'Comprobante de Venta Emitido' : 'Nota de Entrega Emitida'}
                   </h3>
                   <p className="text-[11px] text-zinc-500 font-mono tabular-nums">Pedido #{lastSaleReceipt.codigoPedido} despachado</p>
                 </div>
@@ -1295,15 +1262,15 @@ function OnlineOrdersView() {
               <p className="text-[10px] text-zinc-600 font-medium">AV. BEIJING Y AV. TADEO HAENKE, COCHABAMBA, BOLIVIA</p>
               <p className="text-[10px] text-zinc-600 font-mono tabular-nums font-medium">NIT: 1028394021 • Teléfono: 78221469</p>
               <h3 className="font-bold text-sm text-black pt-1 uppercase">
-                {lastSaleReceipt.isInvoice ? 'Factura Computarizada SIAT (13% IVA)' : 'Recibo / Nota de Entrega Oficial'}
+                {lastSaleReceipt.isInvoice ? 'Comprobante de Venta' : 'Nota de Entrega'}
               </h3>
             </div>
 
-            {/* 2. Metadatos: Factura / Recibo No, Cliente, Fecha */}
+            {/* 2. Metadatos: Comprobante / Nota No, Cliente, Fecha */}
             <div className="flex justify-between items-start text-[11px] pb-2 border-b border-zinc-300 text-zinc-800">
               <div className="space-y-0.5">
                 <p className="font-bold text-black text-xs">
-                  {lastSaleReceipt.isInvoice ? 'Factura Nro.:' : 'Recibo Nro.:'} <span className="font-mono tabular-nums font-bold">{lastSaleReceipt.id}</span>
+                  {lastSaleReceipt.isInvoice ? 'Comprobante Nro.:' : 'Nota Nro.:'} <span className="font-mono tabular-nums font-bold">{lastSaleReceipt.id}</span>
                 </p>
                 <p>
                   <span className="font-semibold">Pedido Ref.:</span> <span className="font-mono tabular-nums text-zinc-900 font-bold">#{lastSaleReceipt.codigoPedido}</span>
@@ -1318,11 +1285,11 @@ function OnlineOrdersView() {
                 <p className="text-zinc-500 text-[10px] font-sans">Operador: {lastSaleReceipt.empleado}</p>
                 {lastSaleReceipt.isInvoice ? (
                   <span className="inline-block mt-1 px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[9px] font-sans font-bold rounded">
-                    Factura Electrónica SIAT
+                    Comprobante de Venta
                   </span>
                 ) : (
                   <span className="inline-block mt-1 px-2 py-0.5 bg-amber-100 text-amber-800 text-[9px] font-sans font-bold rounded">
-                    Nota de Venta (Sin Factura)
+                    Nota de Entrega
                   </span>
                 )}
               </div>
@@ -1368,11 +1335,6 @@ function OnlineOrdersView() {
                   <span>Total Liquidado</span>
                   <span className="font-mono tabular-nums text-xs">Bs. {lastSaleReceipt.total.toFixed(2)}</span>
                 </div>
-                {lastSaleReceipt.isInvoice && (
-                  <div className="text-[10px] text-zinc-500 pt-1">
-                    Base Crédito Fiscal IVA (13%): <strong className="text-zinc-800 font-mono tabular-nums">Bs. {lastSaleReceipt.total.toFixed(2)}</strong>
-                  </div>
-                )}
               </div>
 
               {/* Derecha: Subtotal y Total */}
@@ -1413,19 +1375,19 @@ function OnlineOrdersView() {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
-                <span>{lastSaleReceipt.isInvoice ? 'Descargar PDF' : 'Recibo PDF'}</span>
+                <span>{lastSaleReceipt.isInvoice ? 'Descargar PDF' : 'Nota PDF'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handlePrintReceiptPdf(lastSaleReceipt.isInvoice)}
                 className="btn-press py-2.5 px-4 bg-zinc-900 hover:bg-zinc-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors"
-                title="Imprimir comprobante oficial en alta resolución"
+                title="Imprimir comprobante en alta resolución"
               >
                 <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                 </svg>
-                <span>{lastSaleReceipt.isInvoice ? 'Imprimir Factura' : 'Imprimir Recibo'}</span>
+                <span>{lastSaleReceipt.isInvoice ? 'Imprimir Comprobante' : 'Imprimir Nota'}</span>
               </button>
             </div>
           </div>
