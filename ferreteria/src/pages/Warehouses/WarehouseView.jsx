@@ -78,7 +78,7 @@ function WarehouseView() {
     if (mode === "edit" && wh) {
       setWarehouseId(wh.AlmacenID);
       setNombre(wh.Nombre);
-      setDireccion(wh.Direccion || "");
+      setDireccion(wh.SectorInterno || wh.Direccion || "");
     } else {
       setWarehouseId(null);
       setNombre("");
@@ -111,7 +111,7 @@ function WarehouseView() {
       return;
     }
 
-    const data = { Nombre: nombre.trim(), Direccion: direccion.trim() };
+    const data = { Nombre: nombre.trim(), SectorInterno: direccion.trim() };
 
     if (upsertMode === "create") {
       createWarehouse(data)
@@ -168,7 +168,7 @@ function WarehouseView() {
 
   const filteredWarehouses = warehouses.filter((wh) => {
     const n = wh.Nombre ? wh.Nombre.toLowerCase() : "";
-    const d = wh.Direccion ? wh.Direccion.toLowerCase() : "";
+    const d = (wh.SectorInterno || wh.Direccion) ? (wh.SectorInterno || wh.Direccion).toLowerCase() : "";
     const query = searchTerm.toLowerCase();
     return n.includes(query) || d.includes(query);
   });
@@ -268,7 +268,7 @@ function WarehouseView() {
                           {wh.Nombre}
                         </td>
                         <td className="px-6 py-3.5 text-zinc-400">
-                          {wh.Direccion || <span className="text-zinc-500 italic text-xs">Sin referencia</span>}
+                          {wh.SectorInterno || wh.Direccion || <span className="text-zinc-500 italic text-xs">Sin referencia</span>}
                         </td>
                         <td className="px-6 py-3.5 whitespace-nowrap text-right text-xs font-semibold space-x-2">
                           <button
