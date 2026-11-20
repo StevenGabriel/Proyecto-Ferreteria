@@ -710,7 +710,7 @@ function ProductEditForm() {
                     <input
                       type="number"
                       min="0"
-                      step="0.1"
+                      step="0.01"
                       placeholder="25"
                       name="Margen"
                       value={producto.Margen}

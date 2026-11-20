@@ -27,10 +27,31 @@ function ClientCatalog() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(20);
 
-  // Carrito de compras (con persistencia en LocalStorage)
+  // Sesión de Usuario y Menú Desplegable
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const savedUser = localStorage.getItem('cyc_user_session') || localStorage.getItem('cyc_client_session');
+      return savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+
+  const getCartStorageKey = (user) => {
+    if (!user) return null;
+    const uid = user.UsuarioID || user.ClienteID || user.PersonaID || user.Correo || 'guest';
+    return `cyc_client_cart_${uid}`;
+  };
+
+  // Carrito de compras aislado por usuario en LocalStorage (vacío sin sesión)
   const [cart, setCart] = useState(() => {
     try {
-      const saved = localStorage.getItem('cyc_client_cart');
+      const savedUser = localStorage.getItem('cyc_user_session') || localStorage.getItem('cyc_client_session');
+      const parsedUser = savedUser ? JSON.parse(savedUser) : null;
+      const key = getCartStorageKey(parsedUser);
+      if (!key) return [];
+      const saved = localStorage.getItem(key);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -62,17 +83,6 @@ function ClientCatalog() {
   const [deliveryType, setDeliveryType] = useState('RECOJO'); // 'RECOJO' | 'DOMICILIO'
   const [checkoutPaymentMethod, setCheckoutPaymentMethod] = useState('QR'); // 'QR' | 'CONTRA_ENTREGA' | 'TRANSFERENCIA'
 
-  // Sesión de Usuario y Menú Desplegable
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const savedUser = localStorage.getItem('cyc_user_session') || localStorage.getItem('cyc_client_session');
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-
   // Auto-cargar datos del cliente desde su cuenta registrada (NIT, Teléfono, Nombre)
   useEffect(() => {
     if (currentUser) {
@@ -80,16 +90,25 @@ function ClientCatalog() {
       const registeredNit = currentUser.CI_NIT || currentUser.ciNit || currentUser.NIT || currentUser.nit || currentUser.ci || '';
       const registeredPhone = currentUser.Telefono || currentUser.telefono || currentUser.phone || '';
 
-      if (registeredName) setCheckoutName(registeredName);
-      if (registeredNit && registeredNit !== '0') setCheckoutNit(registeredNit);
-      if (registeredPhone) setCheckoutPhone(registeredPhone);
+      setCheckoutName(registeredName);
+      setCheckoutNit(registeredNit && registeredNit !== '0' ? registeredNit : '');
+      setCheckoutPhone(registeredPhone);
+    } else {
+      setCheckoutName('');
+      setCheckoutNit('');
+      setCheckoutPhone('');
     }
   }, [currentUser]);
 
-  // Cerrar sesión
+  // Cerrar sesión (vacía carrito y limpia sesión)
   const handleLogout = () => {
+    const key = getCartStorageKey(currentUser);
+    if (key) localStorage.removeItem(key);
+    localStorage.removeItem('cyc_client_cart');
     localStorage.removeItem('cyc_user_session');
     localStorage.removeItem('cyc_client_session');
+    setCart([]);
+    setIsCartOpen(false);
     setCurrentUser(null);
     setIsUserMenuOpen(false);
     setToastMessage("Has cerrado sesión exitosamente.");
@@ -150,14 +169,17 @@ function ClientCatalog() {
     fetchData();
   }, []);
 
-  // Persistir carrito en LocalStorage
+  // Persistir carrito aislado por usuario en LocalStorage
   useEffect(() => {
     try {
-      localStorage.setItem('cyc_client_cart', JSON.stringify(cart));
+      const key = getCartStorageKey(currentUser);
+      if (key) {
+        localStorage.setItem(key, JSON.stringify(cart));
+      }
     } catch (e) {
       console.error("Error guardando el carrito:", e);
     }
-  }, [cart]);
+  }, [cart, currentUser]);
 
   // Manejo de cantidades en el grid
   const getItemQuantity = (productId) => quantities[productId] || 1;

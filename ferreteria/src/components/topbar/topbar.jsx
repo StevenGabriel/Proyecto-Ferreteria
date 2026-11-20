@@ -151,6 +151,7 @@ function Topbar() {
 
   // Cerrar Sesión
   const handleLogout = () => {
+    localStorage.removeItem('cyc_client_cart');
     localStorage.removeItem('cyc_user_session');
     localStorage.removeItem('cyc_client_session');
     navigate('/login');

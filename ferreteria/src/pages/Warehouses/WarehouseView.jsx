@@ -3,7 +3,7 @@ import { getWarehouses, createWarehouse, updateWarehouse, deleteWarehouse } from
 import Sidebar from "../../components/sidebar/sidebar";
 import Topbar from "../../components/topbar/topbar";
 import { useSidebar } from "../../context/SidebarContext";
-import { sanitizeDigitsOnly, validateTextField, validateBoliviaPhone } from "../../utils/validators";
+import { validateTextField } from "../../utils/validators";
 
 function WarehouseView() {
   const { isCollapsed } = useSidebar();
@@ -17,7 +17,6 @@ function WarehouseView() {
   const [warehouseId, setWarehouseId] = useState(null);
   const [nombre, setNombre] = useState("");
   const [direccion, setDireccion] = useState("");
-  const [telefono, setTelefono] = useState("");
   const [formError, setFormError] = useState("");
 
   // Modal Delete
@@ -80,12 +79,10 @@ function WarehouseView() {
       setWarehouseId(wh.AlmacenID);
       setNombre(wh.Nombre);
       setDireccion(wh.Direccion || "");
-      setTelefono(wh.Telefono || "");
     } else {
       setWarehouseId(null);
       setNombre("");
       setDireccion("");
-      setTelefono("");
     }
     setIsUpsertModalOpen(true);
   };
@@ -104,7 +101,7 @@ function WarehouseView() {
     }
 
     const dirError = validateTextField(direccion, {
-      label: "La dirección",
+      label: "El sector / ubicación",
       required: false,
       minLength: 3,
       minLetters: 2
@@ -114,13 +111,7 @@ function WarehouseView() {
       return;
     }
 
-    const phoneError = validateBoliviaPhone(telefono, { label: "El teléfono", required: false });
-    if (phoneError) {
-      setFormError(phoneError);
-      return;
-    }
-
-    const data = { Nombre: nombre.trim(), Direccion: direccion.trim(), Telefono: telefono.trim() };
+    const data = { Nombre: nombre.trim(), Direccion: direccion.trim() };
 
     if (upsertMode === "create") {
       createWarehouse(data)
@@ -206,7 +197,7 @@ function WarehouseView() {
                 Gestión de Almacenes
               </h1>
               <p className="text-zinc-400 text-sm mt-1 max-w-[65ch]">
-                Administra los depósitos físicos y sucursales operativas de la ferretería.
+                Administra los sectores internos y depósitos físicos de la ferretería.
               </p>
             </div>
             <button
@@ -260,8 +251,7 @@ function WarehouseView() {
                   <tr>
                     <th className="px-6 py-3.5 font-semibold tracking-wider w-24">ID</th>
                     <th className="px-6 py-3.5 font-semibold tracking-wider">Nombre del Almacén</th>
-                    <th className="px-6 py-3.5 font-semibold tracking-wider">Dirección</th>
-                    <th className="px-6 py-3.5 font-semibold tracking-wider">Teléfono</th>
+                    <th className="px-6 py-3.5 font-semibold tracking-wider">Sector / Referencia</th>
                     <th className="px-6 py-3.5 font-semibold tracking-wider text-right">Acciones</th>
                   </tr>
                 </thead>
@@ -278,10 +268,7 @@ function WarehouseView() {
                           {wh.Nombre}
                         </td>
                         <td className="px-6 py-3.5 text-zinc-400">
-                          {wh.Direccion || <span className="text-zinc-500 italic text-xs">Sin dirección</span>}
-                        </td>
-                        <td className="px-6 py-3.5 text-zinc-300 font-mono tabular-nums">
-                          {wh.Telefono || <span className="text-zinc-500 font-sans italic text-xs">Sin teléfono</span>}
+                          {wh.Direccion || <span className="text-zinc-500 italic text-xs">Sin referencia</span>}
                         </td>
                         <td className="px-6 py-3.5 whitespace-nowrap text-right text-xs font-semibold space-x-2">
                           <button
@@ -301,7 +288,7 @@ function WarehouseView() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan="5" className="px-6 py-12 text-center text-zinc-500 text-sm font-medium">
+                      <td colSpan="4" className="px-6 py-12 text-center text-zinc-500 text-sm font-medium">
                         No se encontraron almacenes registrados.
                       </td>
                     </tr>
@@ -380,27 +367,14 @@ function WarehouseView() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-300 block">Dirección</label>
+                <label className="text-xs font-semibold text-zinc-300 block">Sector / Referencia Interna</label>
                 <input
                   type="text"
                   minLength={3}
-                  placeholder="Ej. Av. Blanco Galindo Km 3..."
+                  placeholder="Ej. Planta Baja, Depósito Trasero, Estante Principal..."
                   value={direccion}
                   onChange={(e) => setDireccion(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/20 transition-colors duration-150"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-300 block">Teléfono</label>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={8}
-                  placeholder="Ej. 44556677 o 70012345"
-                  value={telefono}
-                  onChange={(e) => setTelefono(sanitizeDigitsOnly(e.target.value, 8))}
-                  className="w-full px-3.5 py-2.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-sm text-zinc-100 font-mono tabular-nums placeholder-zinc-500 outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/20 transition-colors duration-150"
                 />
               </div>
 
