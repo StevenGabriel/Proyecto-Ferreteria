@@ -293,7 +293,7 @@ function ProductEditForm() {
       return;
     }
     if (!producto.UbicacionID || isNaN(parseInt(producto.UbicacionID))) {
-      setErrorMessage("Debes seleccionar una Ubicación en Almacén válida.");
+      setErrorMessage("Debes seleccionar una Ubicación en Estante válida.");
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -563,7 +563,7 @@ function ProductEditForm() {
 
                 <div>
                   <label className="block mb-2 text-xs font-bold text-zinc-400 uppercase tracking-wider">
-                    Ubicación en Almacén <span className="text-amber-400">*</span>:
+                    Ubicación en Estante <span className="text-amber-400">*</span>:
                   </label>
                   <select
                     name="UbicacionID"

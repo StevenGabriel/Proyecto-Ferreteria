@@ -182,15 +182,22 @@ function ClientCatalog() {
   }, [cart, currentUser]);
 
   // Manejo de cantidades en el grid
-  const getItemQuantity = (productId) => quantities[productId] || 1;
+  const getItemQuantity = (productId) => (quantities[productId] !== undefined ? quantities[productId] : 1);
 
-  const setItemQuantity = (productId, qty, maxStock = null) => {
+  const setItemQuantity = (productId, qty, maxStock = null, totalStock = null) => {
+    if (maxStock !== null && maxStock !== undefined && maxStock <= 0) {
+      setQuantities(prev => ({ ...prev, [productId]: 0 }));
+      setToastMessage(`Ya tienes todo el stock disponible en tu carrito (${totalStock ?? 0} unid.).`);
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 5000);
+      return;
+    }
     let validQty = Math.max(1, parseInt(qty) || 1);
     if (maxStock !== null && maxStock !== undefined && validQty > maxStock) {
       validQty = Math.max(1, maxStock);
-      setToastMessage(`Stock máximo disponible alcanzado (${maxStock} unid.)`);
+      setToastMessage(`Stock máximo disponible alcanzado (${maxStock} unid. restantes)`);
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3500);
+      setTimeout(() => setShowToast(false), 5000);
     }
     setQuantities(prev => ({ ...prev, [productId]: validQty }));
   };
@@ -209,75 +216,76 @@ function ClientCatalog() {
     if (availableStock <= 0) {
       setToastMessage(`"${product.Nombre}" se encuentra actualmente agotado.`);
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3500);
+      setTimeout(() => setShowToast(false), 5000);
       return;
     }
 
-    let reachedLimit = false;
-    let actualAdded = qtyToAdd;
+    const existingItem = cart.find(item => item.product.ProductoID === product.ProductoID);
+    const currentInCart = existingItem ? existingItem.quantity : 0;
+    const effectiveQtyToAdd = Math.max(1, qtyToAdd);
+    const proposedTotal = currentInCart + effectiveQtyToAdd;
+    const reachedLimit = currentInCart >= availableStock || proposedTotal > availableStock;
+    const actualAdded = reachedLimit ? Math.max(0, availableStock - currentInCart) : effectiveQtyToAdd;
 
-    setCart(prevCart => {
-      const existingIndex = prevCart.findIndex(item => item.product.ProductoID === product.ProductoID);
-      if (existingIndex > -1) {
-        const updated = [...prevCart];
-        const currentInCart = updated[existingIndex].quantity;
-        const proposedTotal = currentInCart + qtyToAdd;
-
-        if (proposedTotal > availableStock) {
-          reachedLimit = true;
-          actualAdded = Math.max(0, availableStock - currentInCart);
-          updated[existingIndex].quantity = availableStock;
+    if (actualAdded > 0) {
+      setCart(prevCart => {
+        const existingIndex = prevCart.findIndex(item => item.product.ProductoID === product.ProductoID);
+        if (existingIndex > -1) {
+          const updated = [...prevCart];
+          updated[existingIndex] = {
+            ...updated[existingIndex],
+            quantity: Math.min(updated[existingIndex].quantity + effectiveQtyToAdd, availableStock)
+          };
+          return updated;
         } else {
-          updated[existingIndex].quantity = proposedTotal;
+          return [...prevCart, { product, quantity: Math.min(effectiveQtyToAdd, availableStock) }];
         }
-        return updated;
-      } else {
-        const initialQty = Math.min(qtyToAdd, availableStock);
-        if (qtyToAdd > availableStock) {
-          reachedLimit = true;
-          actualAdded = initialQty;
-        }
-        return [...prevCart, { product, quantity: initialQty }];
-      }
-    });
+      });
+    }
 
-    playCartSound();
-    if (reachedLimit) {
-      setToastMessage(`Has alcanzado el límite disponible para "${product.Nombre}" (máx. ${availableStock} unid.)`);
+    const newTotalInCart = Math.min(proposedTotal, availableStock);
+    setQuantities(prev => ({
+      ...prev,
+      [product.ProductoID]: newTotalInCart >= availableStock ? 0 : 1
+    }));
+
+    if (reachedLimit && actualAdded === 0) {
+      setToastMessage(`Stock insuficiente: ya tienes el máximo disponible de "${product.Nombre}" en tu carrito (${availableStock} unid.).`);
+    } else if (reachedLimit) {
+      playCartSound();
+      setToastMessage(`Has alcanzado el stock máximo disponible para "${product.Nombre}" (máx. ${availableStock} unid.).`);
     } else {
+      playCartSound();
       setToastMessage(`¡${product.Nombre} (${actualAdded} unid) añadido al carrito!`);
     }
     setShowToast(true);
-    setTimeout(() => setShowToast(false), 3500);
+    setTimeout(() => setShowToast(false), 5000);
   };
 
   // Modificar cantidad dentro del carrito
   const updateCartQuantity = (productId, delta) => {
-    let reachedLimit = false;
+    const targetItem = cart.find(item => item.product.ProductoID === productId);
+    if (!targetItem) return;
+    const availableStock = targetItem.product.Stock || 0;
+
+    if (delta > 0 && targetItem.quantity + delta > availableStock) {
+      setToastMessage(`Stock máximo disponible alcanzado para "${targetItem.product.Nombre}" (${availableStock} unid.).`);
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 5000);
+      return;
+    }
 
     setCart(prevCart => {
       return prevCart
         .map(item => {
           if (item.product.ProductoID === productId) {
-            const availableStock = item.product.Stock || 0;
             const newQty = item.quantity + delta;
-
-            if (delta > 0 && newQty > availableStock) {
-              reachedLimit = true;
-              return { ...item, quantity: availableStock };
-            }
-            return newQty > 0 ? { ...item, quantity: newQty } : null;
+            return newQty > 0 ? { ...item, quantity: Math.min(newQty, item.product.Stock || 0) } : null;
           }
           return item;
         })
         .filter(Boolean);
     });
-
-    if (reachedLimit) {
-      setToastMessage(`No puedes agregar más unidades del stock disponible.`);
-      setShowToast(true);
-      setTimeout(() => setShowToast(false), 3500);
-    }
   };
 
   // Remover ítem del carrito
@@ -368,7 +376,7 @@ function ClientCatalog() {
     if (nameErr) {
       setToastMessage(nameErr);
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3500);
+      setTimeout(() => setShowToast(false), 5000);
       return;
     }
 
@@ -376,7 +384,7 @@ function ClientCatalog() {
     if (trimmedNit && !/^(0|[1-9][0-9]{4,12}(-[0-9A-Z]{2})?)$/.test(trimmedNit)) {
       setToastMessage("Ingresa un NIT o CI válido (solo números entre 5 y 13 dígitos, o 0).");
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3500);
+      setTimeout(() => setShowToast(false), 5000);
       return;
     }
 
@@ -387,14 +395,14 @@ function ClientCatalog() {
     if (phoneErr) {
       setToastMessage(phoneErr);
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3500);
+      setTimeout(() => setShowToast(false), 5000);
       return;
     }
 
     if (cart.some(it => !it.quantity || it.quantity <= 0)) {
       setToastMessage("Uno o más productos en el carrito tienen una cantidad inválida.");
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3500);
+      setTimeout(() => setShowToast(false), 5000);
       return;
     }
 
@@ -1008,7 +1016,10 @@ function ClientCatalog() {
               const stock = p.Stock || 0;
               const isAvailable = stock > 0;
               const priceVenta = parseFloat(p.PrecioVenta || 0);
-              const currentQty = getItemQuantity(p.ProductoID);
+              const inCartItem = cart.find(item => item.product.ProductoID === p.ProductoID);
+              const inCartQty = inCartItem ? inCartItem.quantity : 0;
+              const remainingStock = Math.max(0, stock - inCartQty);
+              const currentQty = remainingStock === 0 ? 0 : Math.min(getItemQuantity(p.ProductoID), remainingStock);
 
               return (
                 <article
@@ -1107,23 +1118,24 @@ function ClientCatalog() {
                         <div className="flex items-center bg-[#0c0e12] border border-zinc-800 rounded-xl overflow-hidden w-24">
                           <button
                             disabled={!isAvailable || currentQty <= 1}
-                            onClick={() => setItemQuantity(p.ProductoID, currentQty - 1, stock)}
+                            onClick={() => setItemQuantity(p.ProductoID, currentQty - 1, remainingStock, stock)}
                             className="px-2.5 py-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 font-mono font-bold transition-colors duration-160 disabled:opacity-30 disabled:cursor-not-allowed"
                           >
                             -
                           </button>
                           <input
                             type="number"
-                            min="1"
-                            max={stock}
+                            min={remainingStock === 0 ? "0" : "1"}
+                            max={remainingStock}
+                            disabled={!isAvailable || remainingStock === 0}
                             value={currentQty}
-                            onChange={(e) => setItemQuantity(p.ProductoID, e.target.value, stock)}
-                            className="w-full text-center bg-transparent text-xs text-zinc-100 font-mono font-bold tabular-nums outline-none"
+                            onChange={(e) => setItemQuantity(p.ProductoID, e.target.value, remainingStock, stock)}
+                            className="w-full text-center bg-transparent text-xs text-zinc-100 font-mono font-bold tabular-nums outline-none disabled:text-zinc-500"
                           />
                           <button
-                            disabled={!isAvailable || currentQty >= stock}
-                            onClick={() => setItemQuantity(p.ProductoID, currentQty + 1, stock)}
-                            className="px-2.5 py-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 font-mono font-bold transition-colors duration-160 disabled:opacity-30 disabled:cursor-not-allowed"
+                            disabled={!isAvailable || remainingStock === 0}
+                            onClick={() => setItemQuantity(p.ProductoID, currentQty + 1, remainingStock, stock)}
+                            className={`px-2.5 py-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 font-mono font-bold transition-colors duration-160 disabled:opacity-30 disabled:cursor-not-allowed ${currentQty >= remainingStock ? 'opacity-40' : ''}`}
                           >
                             +
                           </button>
@@ -1334,9 +1346,8 @@ function ClientCatalog() {
                               </button>
                               <span className="px-2 text-xs font-mono font-bold tabular-nums text-zinc-100">{quantity}</span>
                               <button
-                                disabled={quantity >= (product.Stock || 0)}
                                 onClick={() => updateCartQuantity(product.ProductoID, 1)}
-                                className="px-2 py-0.5 text-xs text-zinc-400 hover:text-zinc-100 font-mono font-bold transition-colors duration-160 disabled:opacity-30 disabled:cursor-not-allowed"
+                                className={`px-2 py-0.5 text-xs text-zinc-400 hover:text-zinc-100 font-mono font-bold transition-colors duration-160 ${quantity >= (product.Stock || 0) ? 'opacity-40 cursor-not-allowed' : ''}`}
                               >
                                 +
                               </button>

@@ -4,7 +4,7 @@ import Sidebar from '../../components/sidebar/sidebar';
 import Topbar from '../../components/topbar/topbar';
 import { useSidebar } from '../../context/SidebarContext';
 import { getProducts, getCategories, getBrands, createSale, updateSale, updateSaleInvoice, getRecentSales, getClients, getCashRegisterStatus, openCashRegister, getLastCashRegister, closeCashRegister, addCashInflow, getOnlineOrders } from '../../services/api';
-import { generateInvoicePdf } from '../../utils/invoicePdfGenerator';
+import { generateInvoicePdf, generateCashClosePdf } from '../../utils/invoicePdfGenerator';
 import { LOYALTY_TIERS } from '../../constants/loyalty';
 
 function POSView() {
@@ -2043,7 +2043,7 @@ function POSView() {
                       <div className="flex justify-between items-center text-zinc-300">
                         <span>Diferencia / Cuadre:</span>
                         <strong className={`font-mono tabular-nums ${parseFloat(lastRegisterData?.diferencia || 0) === 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                          Bs. {parseFloat(lastRegisterData?.diferencia || 0).toFixed(2)} (Cuadrado)
+                          Bs. {parseFloat(lastRegisterData?.diferencia || 0).toFixed(2)} ({parseFloat(lastRegisterData?.diferencia || 0) === 0 ? 'Cuadrado' : 'Diferencia'})
                         </strong>
                       </div>
                     </div>
@@ -2058,7 +2058,19 @@ function POSView() {
                 )}
               </div>
 
-              <div className="p-4 bg-[#0c0e12] border-t border-zinc-800/80 flex justify-end">
+              <div className="p-4 bg-[#0c0e12] border-t border-zinc-800/80 flex justify-end gap-2.5">
+                {lastRegisterData && (
+                  <button
+                    type="button"
+                    onClick={() => generateCashClosePdf(lastRegisterData)}
+                    className="btn-press px-4 py-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-xs rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span>Descargar Acta PDF</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowLastRegisterModal(false)}
@@ -4395,7 +4407,7 @@ function POSView() {
               {/* Bloque de KPIs y Resumen Financiero */}
               <div className="space-y-2.5 text-xs">
                 <div className="bg-[#0c0e12] border border-zinc-800/80 rounded-xl p-3.5 flex justify-between items-center text-zinc-200 font-semibold">
-                  <span>Facturación / Ventas Totales del Turno</span>
+                  <span>Ventas Totales del Turno</span>
                   <span className="font-mono tabular-nums font-bold text-zinc-100 text-sm">Bs. {closeRegisterStats.totalSales.toFixed(2)}</span>
                 </div>
 

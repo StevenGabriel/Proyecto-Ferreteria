@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { getProducts, deleteProduct, getLots, createLots } from "../../services/api";
+import { getProducts, deleteProduct, getLots, createLots, getKardex } from "../../services/api";
 import Sidebar from "../../components/sidebar/sidebar";
 import Topbar from "../../components/topbar/topbar";
 import { useSidebar } from "../../context/SidebarContext";
@@ -113,16 +113,23 @@ function ProductView() {
     setOpenMenuId(null);
   };
 
-  // Estado para el historial de lotes
+  // Estado para el historial de lotes y movimientos Kardex
   const [productLotsHistory, setProductLotsHistory] = useState([]);
+  const [productKardexHistory, setProductKardexHistory] = useState([]);
 
   const openHistoryModal = (product) => {
     setHistoryProduct(product);
     setIsHistoryModalOpen(true);
     setOpenMenuId(null);
     getLots(product.ProductoID)
-      .then((data) => setProductLotsHistory(data))
+      .then((data) => setProductLotsHistory(Array.isArray(data) ? data : []))
       .catch((err) => console.error("Error al obtener historial de lotes:", err));
+    getKardex({ ProductoID: product.ProductoID, limit: 200 })
+      .then((data) => setProductKardexHistory(Array.isArray(data) ? data : []))
+      .catch((err) => {
+        console.error("Error al obtener historial Kardex:", err);
+        setProductKardexHistory([]);
+      });
   };
 
   const closeHistoryModal = () => {
@@ -489,8 +496,8 @@ function ProductView() {
                     <th className="px-3 py-3.5 font-bold w-[22%]">Producto</th>
                     <th className="px-3 py-3.5 font-bold w-[15%]">Ubicación</th>
                     <th className="px-3 py-3.5 font-bold w-[110px]">Precio Compra</th>
-                    <th className="px-3 py-3.5 font-bold w-[155px]">Precio Venta</th>
-                    <th className="px-3 py-3.5 font-bold w-[140px]">Stock Actual</th>
+                    <th className="px-3 py-3.5 font-bold w-[115px]">Precio Venta</th>
+                    <th className="px-3 py-3.5 font-bold w-[165px]">Stock Actual</th>
                     <th className="px-3 py-3.5 font-bold w-[12%]">Categoría</th>
                     <th className="px-3 py-3.5 font-bold w-[10%]">Marca</th>
                   </tr>
@@ -646,12 +653,12 @@ function ProductView() {
                           {/* Stock Actual */}
                           <td className="px-3 py-3 whitespace-nowrap font-mono tabular-nums font-bold">
                             {isOut ? (
-                              <span className="inline-flex items-center text-red-400 bg-red-500/10 px-2.5 py-1 rounded-lg border border-red-500/25">
-                                Agotado (0 {p.Unidad ? p.Unidad.Nombre : ""})
+                              <span className="inline-flex items-center text-red-400 bg-red-500/10 px-2.5 py-1 rounded-lg border border-red-500/25 text-[11px]">
+                                Agotado (0)
                               </span>
                             ) : isLow ? (
-                              <span className="inline-flex items-center text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/25">
-                                {stockVal} {p.Unidad ? p.Unidad.Nombre : ""} (Bajo)
+                              <span className="inline-flex items-center text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/25 text-[11px]">
+                                {stockVal} {p.Unidad ? p.Unidad.Nombre : ""} · Bajo
                               </span>
                             ) : (
                               <span className="inline-flex items-center text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/25">
@@ -841,7 +848,48 @@ function ProductView() {
               </div>
             </div>
 
-            {/* Tarjetas KPI de Resumen de Cantidades (3 Columnas ERP) */}
+            {/* Tarjetas KPI de Resumen de Cantidades (3 Columnas ERP — Conectadas a Kardex real) */}
+            {(() => {
+              let entradasNuevosLotes = 0;
+              let ajustesIngreso = 0;
+              let totalVendido = 0;
+              let ajustesSalida = 0;
+              let bajaMerma = 0;
+
+              productKardexHistory.forEach((mov) => {
+                const tipo = String(mov.TipoMovimiento || "").toUpperCase();
+                const motivo = String(mov.Motivo || "").toUpperCase();
+                const ref = String(mov.DocumentoReferencia || "").toUpperCase();
+                const qty = Math.abs(parseFloat(mov.Cantidad || 0));
+                const sAnt = parseFloat(mov.StockAnterior || 0);
+                const sNue = parseFloat(mov.StockNuevo || 0);
+
+                if (tipo.includes("VENTA") || (tipo.includes("SALIDA") && (ref.startsWith("VNT") || ref.startsWith("FAC") || ref.startsWith("PED") || ref.startsWith("REC") || motivo.includes("VENTA")))) {
+                  totalVendido += qty;
+                } else if (tipo.includes("MERMA") || tipo.includes("BAJA") || tipo.includes("VENC") || motivo.includes("VENC") || motivo.includes("MERMA") || motivo.includes("DESCARTE")) {
+                  bajaMerma += qty;
+                } else if (tipo.includes("AJUSTE")) {
+                  if (sNue >= sAnt) ajustesIngreso += qty;
+                  else ajustesSalida += qty;
+                } else if (tipo.includes("ENTRADA") || tipo.includes("INGRESO") || tipo.includes("LOTE")) {
+                  entradasNuevosLotes += qty;
+                } else if (tipo.includes("SALIDA")) {
+                  ajustesSalida += qty;
+                }
+              });
+
+              if (entradasNuevosLotes === 0 && productLotsHistory.length > 1) {
+                entradasNuevosLotes = productLotsHistory
+                  .slice(1)
+                  .reduce((acc, l) => acc + parseFloat(l.Stock || 0), 0);
+              }
+
+              const stockActualReal = parseFloat(historyProduct.Stock || 0);
+              const totalSalidas = totalVendido + ajustesSalida + bajaMerma;
+              const stockAperturaReal = Math.max(0, stockActualReal + totalSalidas - entradasNuevosLotes - ajustesIngreso);
+              const unitLabel = historyProduct.Unidad?.Nombre || "pza(s)";
+
+              return (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Columna 1: Cantidades En (Ingresos) */}
               <div className="bg-[#0c0e12] p-4 rounded-xl border border-zinc-800/80 space-y-2">
@@ -852,17 +900,21 @@ function ProductView() {
                 <div className="space-y-1.5 text-xs text-zinc-300">
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Stock de apertura:</span>
-                    <span className="font-bold font-mono tabular-nums text-emerald-400">
-                      {productLotsHistory.reduce((acc, curr) => acc + (curr.Stock || 0), 0).toFixed(2)} {historyProduct.Unidad?.Nombre || "pza(s)"}
+                    <span className={`font-bold font-mono tabular-nums ${stockAperturaReal > 0 ? "text-emerald-400" : "text-zinc-400"}`}>
+                      {stockAperturaReal.toFixed(2)} {unitLabel}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Entradas nuevos lotes:</span>
-                    <span className="font-semibold font-mono tabular-nums text-zinc-400">0.00 {historyProduct.Unidad?.Nombre || "pza(s)"}</span>
+                    <span className={`font-semibold font-mono tabular-nums ${entradasNuevosLotes > 0 ? "text-emerald-400 font-bold" : "text-zinc-400"}`}>
+                      {entradasNuevosLotes.toFixed(2)} {unitLabel}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Ajustes de inventario:</span>
-                    <span className="font-semibold font-mono tabular-nums text-zinc-400">0.00 {historyProduct.Unidad?.Nombre || "pza(s)"}</span>
+                    <span className={`font-semibold font-mono tabular-nums ${ajustesIngreso > 0 ? "text-emerald-400 font-bold" : "text-zinc-400"}`}>
+                      {ajustesIngreso.toFixed(2)} {unitLabel}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -876,15 +928,21 @@ function ProductView() {
                 <div className="space-y-1.5 text-xs text-zinc-300">
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Total vendido:</span>
-                    <span className="font-semibold font-mono tabular-nums text-zinc-400">0.00 {historyProduct.Unidad?.Nombre || "pza(s)"}</span>
+                    <span className={`font-semibold font-mono tabular-nums ${totalVendido > 0 ? "text-red-400 font-bold" : "text-zinc-400"}`}>
+                      {totalVendido.toFixed(2)} {unitLabel}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Ajuste total de stock:</span>
-                    <span className="font-semibold font-mono tabular-nums text-zinc-400">0.00 {historyProduct.Unidad?.Nombre || "pza(s)"}</span>
+                    <span className={`font-semibold font-mono tabular-nums ${ajustesSalida > 0 ? "text-amber-400 font-bold" : "text-zinc-400"}`}>
+                      {ajustesSalida.toFixed(2)} {unitLabel}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-zinc-400">Baja por vencimiento / merma:</span>
-                    <span className="font-semibold font-mono tabular-nums text-zinc-400">0.00 {historyProduct.Unidad?.Nombre || "pza(s)"}</span>
+                    <span className={`font-semibold font-mono tabular-nums ${bajaMerma > 0 ? "text-red-400 font-bold" : "text-zinc-400"}`}>
+                      {bajaMerma.toFixed(2)} {unitLabel}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -897,12 +955,14 @@ function ProductView() {
                 <div className="py-2 text-center">
                   <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wide">Stock Actual Disponible</div>
                   <div className="text-2xl font-black font-mono tabular-nums text-amber-400 mt-1">
-                    {(historyProduct.Stock || 0).toFixed(2)} <span className="text-sm text-zinc-300 font-sans font-bold">{historyProduct.Unidad?.Nombre || "pza(s)"}</span>
+                    {stockActualReal.toFixed(2)} <span className="text-sm text-zinc-300 font-sans font-bold">{unitLabel}</span>
                   </div>
                 </div>
                 <div className="text-[10px] text-zinc-500 text-center">Calculado en tiempo real</div>
               </div>
             </div>
+              );
+            })()}
 
             {/* Tabla de Movimientos y Auditoría de Inventario */}
             <div className="border border-zinc-800/80 rounded-xl overflow-x-auto bg-[#0c0e12] max-h-80 overflow-y-auto">
@@ -1053,13 +1113,17 @@ function ProductView() {
                       return (
                         <tr key={row.id} className={`transition-colors duration-100 ${row.isRegistered ? 'bg-[#0c0e12]/60' : 'hover:bg-zinc-800/30'}`}>
                           {/* Nombre del Producto */}
-                          <td className="px-4 py-3 font-bold text-zinc-100 max-w-xs truncate">
-                            {stockProduct.Nombre}
-                            {row.isRegistered && (
-                              <span className="ml-2 text-[9px] px-1.5 py-0.5 bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-extrabold rounded">
-                                Registrado
+                          <td className="px-4 py-3 font-bold text-zinc-100 max-w-[260px]">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="truncate min-w-0" title={stockProduct.Nombre}>
+                                {stockProduct.Nombre}
                               </span>
-                            )}
+                              {row.isRegistered && (
+                                <span className="shrink-0 text-[9px] px-1.5 py-0.5 bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-extrabold rounded whitespace-nowrap">
+                                  Registrado
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           {/* Cantidad + Badge de Unidad */}

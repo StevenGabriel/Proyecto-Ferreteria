@@ -266,7 +266,7 @@ function ProductRegisterForm() {
       return;
     }
     if (!UbicacionID) {
-      setErrorMessage("Debes seleccionar una Ubicación en Almacén.");
+      setErrorMessage("Debes seleccionar una Ubicación en Estante.");
       return;
     }
     if (!Precio || isNaN(parseFloat(Precio)) || parseFloat(Precio) <= 0) {
@@ -561,7 +561,7 @@ function ProductRegisterForm() {
 
                 <div>
                   <label className="block mb-2 text-xs font-bold text-zinc-400 uppercase tracking-wider">
-                    Ubicación en Almacén <span className="text-amber-400">*</span>:
+                    Ubicación en Estante <span className="text-amber-400">*</span>:
                   </label>
                   <select
                     value={UbicacionID}

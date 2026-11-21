@@ -588,3 +588,81 @@ export async function generateInvoiceTicketPdf(receiptData, options = { openInTa
 
   return doc;
 }
+
+/**
+ * Genera el Acta / Resumen de Arqueo y Cierre de Caja Diaria en formato PDF
+ */
+export function generateCashClosePdf(data) {
+  if (!data) return null;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 18;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(0, 0, 0);
+  doc.text('FERRETERÍA CASA Y CONSTRUCCIÓN', pageWidth / 2, 20, { align: 'center' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(70, 70, 70);
+  doc.text('AV. BEIJING Y AV. TADEO HAENKE • COCHABAMBA, BOLIVIA', pageWidth / 2, 25, { align: 'center' });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
+  doc.text('ACTA DE ARQUEO Y CIERRE DE CAJA DIARIA', pageWidth / 2, 34, { align: 'center' });
+
+  const regId = data.CajaID || data.id || 'N/A';
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(`Registro de Turno: #${regId}`, margin, 45);
+  doc.text(`Responsable: ${data.empleadoNombre || 'Operador POS'}`, margin, 51);
+  doc.text(`Fecha Apertura: ${data.fechaApertura || '-'}`, margin, 57);
+  doc.text(`Fecha Cierre: ${data.fechaCierre || '-'}`, pageWidth - margin, 57, { align: 'right' });
+
+  const inicial = parseFloat(data.montoInicial || 0);
+  const aumentos = parseFloat(data.totalAumentos || 0);
+  const ventasEf = parseFloat(data.totalVentasEfectivo || 0);
+  const ventasDig = parseFloat(data.totalVentasDigital || 0);
+  const esperado = parseFloat(data.totalEsperado || (inicial + aumentos + ventasEf));
+  const finalReal = parseFloat(data.montoFinal || 0);
+  const diff = parseFloat(data.diferencia !== undefined ? data.diferencia : (finalReal - esperado));
+
+  autoTable(doc, {
+    startY: 64,
+    margin: { left: margin, right: margin },
+    head: [['CONCEPTO DE ARQUEO DE CAJA', 'IMPORTE (Bs.)']],
+    body: [
+      ['Efectivo Inicial en Caja (Apertura)', inicial.toFixed(2)],
+      ['Dotaciones / Aumentos de Cambio', aumentos.toFixed(2)],
+      ['Ingresos por Ventas en Efectivo', ventasEf.toFixed(2)],
+      ['Ingresos por Ventas Digitales (QR)', ventasDig.toFixed(2)],
+      ['Total Efectivo Esperado en Gaveta', esperado.toFixed(2)],
+      ['Efectivo Real Declarado al Cierre', finalReal.toFixed(2)],
+      [`Diferencia / Cuadre (${diff === 0 ? 'Cuadrado' : diff > 0 ? 'Sobrante' : 'Faltante'})`, diff.toFixed(2)]
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: [24, 24, 27], textColor: [255, 255, 255], fontSize: 8.5, fontStyle: 'bold' },
+    bodyStyles: { fontSize: 8.5, textColor: [20, 20, 20] },
+    columnStyles: { 0: { halign: 'left' }, 1: { halign: 'right', cellWidth: 42, fontStyle: 'bold' } }
+  });
+
+  const endY = doc.lastAutoTable.finalY + 8;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('Observaciones de cierre:', margin, endY);
+  doc.setFont('helvetica', 'normal');
+  doc.text(data.observaciones || 'Cierre de turno normal sin novedades.', margin, endY + 5);
+
+  const signY = endY + 32;
+  doc.setDrawColor(120, 120, 120);
+  doc.line(margin, signY, margin + 65, signY);
+  doc.line(pageWidth - margin - 65, signY, pageWidth - margin, signY);
+  doc.setFontSize(8);
+  doc.text('Firma Cajero / Operador', margin + 32.5, signY + 5, { align: 'center' });
+  doc.text('V°B° Administración', pageWidth - margin - 32.5, signY + 5, { align: 'center' });
+
+  doc.save(`Arqueo_Caja_${regId}_${new Date().toISOString().slice(0, 10)}.pdf`);
+  return doc;
+}

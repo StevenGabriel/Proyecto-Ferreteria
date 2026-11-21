@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Sidebar from '../../components/sidebar/sidebar';
 import Topbar from '../../components/topbar/topbar';
 import { useSidebar } from '../../context/SidebarContext';
-import { getProducts, getCriticalStock, getExpiringLots, getSalesPerformanceReport } from '../../services/api';
+import { getProducts, getCriticalStock, getExpiringLots, getSalesPerformanceReport, recordInventoryAdjustment } from '../../services/api';
 import PredictiveReportsTab from './PredictiveReportsTab';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -177,18 +177,57 @@ function Home() {
     }
   });
 
-  const handleDismissExpiredLot = (e, loteId) => {
+  const [homeToast, setHomeToast] = useState(null);
+
+  const handleDismissExpiredLot = async (e, lot) => {
     e.preventDefault();
     e.stopPropagation();
-    setDismissedExpiredLots((prev) => {
-      const next = [...new Set([...prev, loteId])];
-      try {
-        localStorage.setItem('cyc_dismissed_expired_lots', JSON.stringify(next));
-      } catch (err) {
-        console.warn('Error guardando lotes descartados:', err);
+    const loteId = typeof lot === 'object' ? lot.LoteID : lot;
+    const stockNum = typeof lot === 'object' ? parseInt(lot.Stock || 0) : 0;
+    const prodId = typeof lot === 'object' ? lot.ProductoID : null;
+    const prodName = typeof lot === 'object' ? (lot.ProductoNombre || lot.Producto?.Nombre || `Lote #${loteId}`) : `Lote #${loteId}`;
+
+    let responsable = 'Administrador';
+    try {
+      const saved = localStorage.getItem('cyc_user_session');
+      if (saved) {
+        const u = JSON.parse(saved);
+        if (u?.Nombre) responsable = u.Nombre;
       }
-      return next;
-    });
+    } catch {}
+
+    try {
+      if (prodId && stockNum > 0) {
+        await recordInventoryAdjustment({
+          ProductoID: prodId,
+          LoteID: loteId,
+          tipoAjuste: 'BAJA_VENCIMIENTO',
+          cantidad: stockNum,
+          motivo: 'Baja por vencimiento / descarte de lote caducado',
+          documentoReferencia: `BAJA-LOTE-${loteId}`,
+          usuarioResponsable: responsable
+        });
+      }
+      setDismissedExpiredLots((prev) => {
+        const next = [...new Set([...prev, loteId])];
+        try {
+          localStorage.setItem('cyc_dismissed_expired_lots', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      setHomeToast({
+        type: 'success',
+        text: `Lote #${loteId} de "${prodName}" descartado y registrado como baja por vencimiento en el Kardex (-${stockNum} unid.).`
+      });
+      setTimeout(() => setHomeToast(null), 5000);
+    } catch (err) {
+      console.error('Error al dar de baja el lote vencido:', err);
+      setHomeToast({
+        type: 'error',
+        text: err?.response?.data?.message || 'No se pudo registrar la baja por vencimiento del lote.'
+      });
+      setTimeout(() => setHomeToast(null), 5000);
+    }
   };
 
   useEffect(() => {
@@ -1542,8 +1581,8 @@ function Home() {
                               {isExpired && (
                                 <button
                                   type="button"
-                                  onClick={(e) => handleDismissExpiredLot(e, lot.LoteID)}
-                                  title="Descartar este lote de la alerta"
+                                  onClick={(e) => handleDismissExpiredLot(e, lot)}
+                                  title="Dar de baja este lote vencido y registrar merma en Kardex"
                                   className="text-[11px] px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/25 font-semibold transition-colors duration-160 ease-out-expo btn-press flex items-center gap-1 cursor-pointer"
                                 >
                                   <span>✕ Descartar</span>
@@ -1636,6 +1675,19 @@ function Home() {
           )}
         </div>
       </main>
+
+      {homeToast && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 max-w-md px-4 py-3 rounded-xl border shadow-2xl text-xs font-bold flex items-center gap-2.5 animate-toast-in ${
+            homeToast.type === 'error'
+              ? 'bg-[#181214] border-rose-500/40 text-rose-300'
+              : 'bg-[#121815] border-emerald-500/40 text-emerald-300'
+          }`}
+        >
+          <span className={`w-2 h-2 rounded-full shrink-0 ${homeToast.type === 'error' ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+          <span>{homeToast.text}</span>
+        </div>
+      )}
     </div>
   );
 }
