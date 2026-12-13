@@ -508,27 +508,6 @@ function ClientCatalog() {
     }
   };
 
-  // Notificar o coordinar retiro por WhatsApp con el número de reserva oficial
-  const handleNotifyWhatsApp = () => {
-    if (!completedOrderData) return;
-    let msg = `🛒 *HOLA C&C FERRETERÍA, ACABO DE RESERVAR MI PEDIDO ONLINE CON PAGO QR*\n\n`;
-    msg += `🔖 *N° de Reserva:* ${completedOrderData.orderId}\n`;
-    msg += `👤 *Cliente:* ${completedOrderData.clientName}\n`;
-    msg += `📱 *Teléfono:* ${completedOrderData.telefono}\n`;
-    msg += `📄 *NIT/C.I.:* ${completedOrderData.nit}\n`;
-    msg += `💰 *Total a Cobrar con QR:* Bs. ${completedOrderData.total.toFixed(2)}\n`;
-    msg += `📱 *Método de Pago:* Pago QR Simple (Yape)\n`;
-    msg += `🏬 *Modalidad:* Recojo en mostrador central (Beijing y Tadeo Haenke)\n\n`;
-    msg += `📦 *Productos Reservados:*\n`;
-    completedOrderData.items.forEach((it, idx) => {
-      msg += `  ${idx + 1}. ${it.nombre} (${it.cantidad} unid.) = Bs. ${it.subtotal.toFixed(2)}\n`;
-    });
-    msg += `\n_Tengo listo mi comprobante de transferencia Yape. Pasaré por el mostrador a verificar el pago, retirar los productos y recibir mi factura/recibo oficial._`;
-
-    const encoded = encodeURIComponent(msg);
-    window.open(`https://wa.me/59167524675?text=${encoded}`, '_blank');
-  };
-
   // Filtrado y Ordenamiento de Productos
   const filteredProducts = products.filter(product => {
     const matchesSearch =
@@ -616,26 +595,74 @@ function ClientCatalog() {
               </Link>
             </div>
 
-            {/* Botón Carrito en Mobile */}
-            <button
-              onClick={() => {
-                if (!currentUser) {
-                  setShowAuthModal(true);
-                  return;
-                }
-                setIsCartOpen(true);
-              }}
-              className="md:hidden relative px-3 py-2 bg-zinc-900 text-amber-400 rounded-xl border border-zinc-800 flex items-center gap-1.5 btn-press"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-              </svg>
-              {cartTotalItems > 0 && (
-                <span className="bg-amber-500 text-zinc-950 font-mono font-bold tabular-nums text-xs px-1.5 py-0.5 rounded-md">
-                  {cartTotalItems}
-                </span>
+            {/* Acciones en Mobile: Cuenta/Login + Carrito */}
+            <div className="md:hidden flex items-center gap-2">
+              {currentUser ? (
+                <div className="relative">
+                  <button
+                    onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
+                    className="px-2.5 py-2 bg-[#12151c] text-zinc-200 rounded-xl border border-zinc-800 flex items-center gap-1.5 text-xs font-semibold btn-press max-w-[125px]"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                    <span className="truncate">{currentUser.Nombre || 'Cuenta'}</span>
+                  </button>
+                  {isUserMenuOpen && (
+                    <div className="absolute right-0 mt-2 w-60 bg-[#14171f] border border-zinc-800 rounded-2xl shadow-2xl p-3 z-50 origin-top-right animate-popover-in space-y-2">
+                      <div className="px-2.5 py-2 bg-[#0c0e12] rounded-xl border border-zinc-800/80 space-y-1">
+                        <p className="text-xs font-bold text-zinc-100 truncate">{currentUser.Nombre || 'Usuario'}</p>
+                        <p className="text-[11px] text-zinc-400 truncate font-mono">{currentUser.Correo}</p>
+                      </div>
+                      {currentUser.Rol === 'Administrador' && (
+                        <Link
+                          to="/dashboard"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-zinc-300 hover:text-amber-400 hover:bg-zinc-800/60 rounded-xl"
+                        >
+                          <span>Panel de Administración</span>
+                        </Link>
+                      )}
+                      <button
+                        onClick={handleLogout}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 rounded-xl"
+                      >
+                        <span>Cerrar sesión</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <Link
+                  to="/login"
+                  className="px-2.5 py-2 bg-[#12151c] text-zinc-200 rounded-xl border border-zinc-800 flex items-center gap-1.5 text-xs font-semibold btn-press"
+                >
+                  <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                  <span>Ingresar</span>
+                </Link>
               )}
-            </button>
+
+              <button
+                onClick={() => {
+                  if (!currentUser) {
+                    setShowAuthModal(true);
+                    return;
+                  }
+                  setIsCartOpen(true);
+                }}
+                className="relative px-3 py-2 bg-zinc-900 text-amber-400 rounded-xl border border-zinc-800 flex items-center gap-1.5 btn-press"
+                aria-label="Abrir carrito"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                </svg>
+                {cartTotalItems > 0 && (
+                  <span className="bg-amber-500 text-zinc-950 font-mono font-bold tabular-nums text-xs px-1.5 py-0.5 rounded-md">
+                    {cartTotalItems}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Barra de Búsqueda Central con Selector de Categoría integrado */}
@@ -1173,13 +1200,13 @@ function ClientCatalog() {
               <span className="text-zinc-500 font-sans ml-2">({totalItems} productos en catálogo)</span>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 max-w-full">
               {/* Botón Primera Página */}
               <button
                 type="button"
                 onClick={() => handlePageChange(1)}
                 disabled={validCurrentPage === 1}
-                className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer font-bold text-xs"
+                className="hidden sm:inline-flex px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer font-bold text-xs"
                 title="Primera página"
               >
                 «
@@ -1190,9 +1217,10 @@ function ClientCatalog() {
                 type="button"
                 onClick={() => handlePageChange(Math.max(validCurrentPage - 1, 1))}
                 disabled={validCurrentPage === 1}
-                className="px-3 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer text-xs font-semibold"
+                className="px-2.5 sm:px-3 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer text-xs font-semibold"
               >
-                Anterior
+                <span className="hidden sm:inline">Anterior</span>
+                <span className="sm:hidden">‹</span>
               </button>
 
               {/* Botones numéricos de página */}
@@ -1218,7 +1246,7 @@ function ClientCatalog() {
                     key={page}
                     type="button"
                     onClick={() => handlePageChange(page)}
-                    className={`px-3 py-1.5 rounded-xl font-mono tabular-nums text-xs font-bold transition-colors duration-160 ease-out-expo btn-press cursor-pointer ${
+                    className={`min-w-[28px] px-2 sm:px-3 py-1.5 rounded-xl font-mono tabular-nums text-xs font-bold transition-colors duration-160 ease-out-expo btn-press cursor-pointer ${
                       validCurrentPage === page
                         ? 'bg-amber-500 text-zinc-950 font-bold shadow-sm'
                         : 'bg-[#0c0e12] border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
@@ -1234,9 +1262,10 @@ function ClientCatalog() {
                 type="button"
                 onClick={() => handlePageChange(Math.min(validCurrentPage + 1, totalPages))}
                 disabled={validCurrentPage === totalPages}
-                className="px-3 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer text-xs font-semibold"
+                className="px-2.5 sm:px-3 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer text-xs font-semibold"
               >
-                Siguiente
+                <span className="hidden sm:inline">Siguiente</span>
+                <span className="sm:hidden">›</span>
               </button>
 
               {/* Botón Última Página */}
@@ -1244,7 +1273,7 @@ function ClientCatalog() {
                 type="button"
                 onClick={() => handlePageChange(totalPages)}
                 disabled={validCurrentPage === totalPages}
-                className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer font-bold text-xs"
+                className="hidden sm:inline-flex px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer font-bold text-xs"
                 title="Última página"
               >
                 »
@@ -1638,7 +1667,7 @@ function ClientCatalog() {
                 <svg className="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
                 </svg>
-                <span>Facturación computarizada automática con tu NIT / C.I.</span>
+                <span>Emisión de comprobante de venta automático con tu NIT / C.I.</span>
               </div>
               <div className="flex items-center gap-2.5 text-zinc-300">
                 <svg className="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
@@ -1724,7 +1753,7 @@ function ClientCatalog() {
                 <div className="bg-[#0c0e12] border border-zinc-800/90 rounded-xl p-4 space-y-3.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-zinc-100">
                     <span className="w-5 h-5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 font-mono text-[11px] flex items-center justify-center">1</span>
-                    <span>Datos de Facturación (SIAT)</span>
+                    <span>Datos para Comprobante de Venta</span>
                   </div>
 
                   <div className="space-y-3">
@@ -1763,7 +1792,7 @@ function ClientCatalog() {
                           maxLength={16}
                           value={checkoutNit}
                           onChange={(e) => setCheckoutNit(e.target.value.toUpperCase().replace(/[^0-9A-Z-]/g, ''))}
-                          placeholder="NIT o CI para factura"
+                          placeholder="NIT o CI para comprobante"
                           className="w-full bg-[#12151c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500/70 transition-colors duration-160 font-mono tabular-nums"
                         />
                       </div>
@@ -1810,7 +1839,7 @@ function ClientCatalog() {
                         Av. Beijing esq. Av. Tadeo Haenke, Cochabamba.
                       </p>
                       <p className="text-[11px] text-zinc-500 leading-relaxed">
-                        Tus materiales quedan separados a tu nombre. Presenta tu código de reserva o C.I. en caja para retirar tu pedido y tu factura oficial.
+                        Tus materiales quedan separados a tu nombre. Presenta tu código de reserva o C.I. en caja para retirar tu pedido y tu comprobante de venta.
                       </p>
                     </div>
                   </div>
@@ -1916,7 +1945,7 @@ function ClientCatalog() {
                 Pedido reservado correctamente
               </h3>
               <p className="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">
-                Tus productos han sido separados en almacén. Presenta tu comprobante QR en mostrador central para retirar tus materiales y tu factura oficial.
+                Tus productos han sido separados en almacén. Presenta tu comprobante QR en mostrador central para retirar tus materiales y tu comprobante de venta.
               </p>
             </div>
 
@@ -1964,18 +1993,6 @@ function ClientCatalog() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 <span>Descargar Comprobante de Reserva (PDF)</span>
-              </button>
-
-              {/* Botón Notificar por WhatsApp */}
-              <button
-                type="button"
-                onClick={handleNotifyWhatsApp}
-                className="w-full py-2.5 px-4 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 font-bold rounded-xl text-xs flex items-center justify-center gap-2 btn-press"
-              >
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.275.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.043.072.043.419-.101.824z"/>
-                </svg>
-                <span>Enviar comprobante por WhatsApp</span>
               </button>
             </div>
 

@@ -15,6 +15,18 @@ function Home() {
   const chartContainerRef = useRef(null);
   const [mainTab, setMainTab] = useState('DASHBOARD'); // 'DASHBOARD' | 'PREDICTIVE'
 
+  const isAdmin = useMemo(() => {
+    try {
+      const saved = localStorage.getItem('cyc_user_session');
+      if (!saved) return true;
+      const u = JSON.parse(saved);
+      const r = String(u?.Rol || '').toLowerCase();
+      return r === 'administrador' || r === 'admin';
+    } catch {
+      return false;
+    }
+  }, []);
+
   const handlePointHover = (e, index) => {
     setHoveredIndex(index);
     if (chartContainerRef.current) {
@@ -37,6 +49,7 @@ function Home() {
     totalUnitsSold: 0
   });
   const [salesTimeline, setSalesTimeline] = useState([]);
+  const [salesLog, setSalesLog] = useState([]);
   const [loadingSales, setLoadingSales] = useState(true);
 
   // Filtro por fecha interactivo para desempeño de ventas
@@ -94,6 +107,7 @@ function Home() {
         if (Array.isArray(data?.timeline)) {
           setSalesTimeline(data.timeline);
         }
+        setSalesLog(Array.isArray(data?.salesLog) ? data.salesLog : []);
       })
       .catch((err) => console.warn('Error al consultar desempeño de ventas:', err))
       .finally(() => setLoadingSales(false));
@@ -182,6 +196,7 @@ function Home() {
   const handleDismissExpiredLot = async (e, lot) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!isAdmin) return;
     const loteId = typeof lot === 'object' ? lot.LoteID : lot;
     const stockNum = typeof lot === 'object' ? parseInt(lot.Stock || 0) : 0;
     const prodId = typeof lot === 'object' ? lot.ProductoID : null;
@@ -265,6 +280,90 @@ function Home() {
   const padRight = 30;
   const padTop = 25;
   const padBottom = 40;
+
+  const handleExportSalesReportPDF = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 16;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(0, 0, 0);
+    doc.text('FERRETERÍA CASA Y CONSTRUCCIÓN', pageWidth / 2, 18, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(80, 80, 80);
+    doc.text('INFORME COMERCIAL DE VENTAS', pageWidth / 2, 23, { align: 'center' });
+
+    doc.setFontSize(9);
+    doc.setTextColor(30, 30, 30);
+    doc.text(`Período seleccionado: ${activeDateLabel}`, margin, 33);
+    doc.text(`Fecha de emisión: ${new Date().toLocaleString('es-BO')}`, pageWidth - margin, 33, { align: 'right' });
+
+    const annulledCount = salesLog.filter((s) => s.estado === 'ANULADA').length;
+
+    autoTable(doc, {
+      startY: 39,
+      margin: { left: margin, right: margin },
+      head: [['INDICADOR DEL PERÍODO', 'VALOR']],
+      body: [
+        ['Ventas Totales Válidas (Bs.)', `Bs. ${parseFloat(salesKPIs.totalRevenue || 0).toFixed(2)}`],
+        ['Transacciones Válidas', `${salesKPIs.totalTransactions || 0} ventas`],
+        ['Ventas Anuladas en el Período', `${annulledCount} anuladas`],
+        ['Ticket Promedio (Bs.)', `Bs. ${parseFloat(salesKPIs.averageTicket || 0).toFixed(2)}`],
+        ['Margen Bruto Promedio', `${parseFloat(salesKPIs.netMarginPercent || salesKPIs.profitMarginPct || 0).toFixed(2)}%`]
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [24, 24, 27], textColor: [255, 255, 255], fontSize: 8.5, fontStyle: 'bold' },
+      bodyStyles: { fontSize: 8.5 },
+      columnStyles: { 1: { halign: 'right', fontStyle: 'bold', cellWidth: 48 } }
+    });
+
+    // Sección 2: Detalle completo de transacciones (orden cronológico: mañana a noche)
+    const detailRows = [...salesLog]
+      .sort((a, b) => (a.VentaID || 0) - (b.VentaID || 0))
+      .map((s) => [
+      `#${s.VentaID}`,
+      s.fechaHora || '-',
+      s.vendedor || 'Operador',
+      s.productos || '-',
+      s.estado === 'ANULADA' ? 'ANULADA' : 'VÁLIDA',
+      `Bs. ${parseFloat(s.total || 0).toFixed(2)}`
+    ]);
+
+    autoTable(doc, {
+      startY: doc.lastAutoTable.finalY + 8,
+      margin: { left: margin, right: margin },
+      head: [['NRO.', 'FECHA / HORA', 'VENDEDOR', 'PRODUCTOS (CANT. × NOMBRE)', 'ESTADO', 'TOTAL']],
+      body: detailRows.length > 0 ? detailRows : [['-', '-', '-', 'Sin transacciones registradas en este período', '-', 'Bs. 0.00']],
+      theme: 'grid',
+      headStyles: { fillColor: [24, 24, 27], textColor: [255, 255, 255], fontSize: 7.5, fontStyle: 'bold' },
+      bodyStyles: { fontSize: 7, cellPadding: 1.8 },
+      columnStyles: {
+        0: { cellWidth: 14, halign: 'center', fontStyle: 'bold' },
+        1: { cellWidth: 26, halign: 'center' },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 'auto' },
+        4: { cellWidth: 19, halign: 'center', fontStyle: 'bold' },
+        5: { cellWidth: 22, halign: 'right', fontStyle: 'bold' }
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 4) {
+          if (data.cell.raw === 'ANULADA') {
+            data.cell.styles.fillColor = [254, 226, 226];
+            data.cell.styles.textColor = [185, 28, 28];
+          } else if (data.cell.raw === 'VÁLIDA') {
+            data.cell.styles.fillColor = [209, 250, 229];
+            data.cell.styles.textColor = [4, 120, 87];
+          }
+        }
+      }
+    });
+
+    const safeLabel = String(activeDateLabel || 'periodo').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    doc.save(`Informe_Ventas_${safeLabel}_${new Date().toISOString().slice(0, 10)}.pdf`);
+  };
 
   const validTimeline = salesTimeline.length > 0 ? salesTimeline : [
     { periodKey: 'Inicio', totalRevenue: 0, ordersCount: 0 },
@@ -658,7 +757,7 @@ function Home() {
       <Sidebar activeItem="inicio" />
 
       {/* Área del Contenido Principal */}
-      <main className={`flex-1 transition-[margin-left] duration-220 ease-out-expo ${isCollapsed ? 'ml-20' : 'ml-64'} min-h-screen bg-[#0c0e12] flex flex-col`}>
+      <main className={`flex-1 min-w-0 transition-[margin-left] duration-220 ease-out-expo ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'} min-h-screen bg-[#0c0e12] flex flex-col overflow-x-hidden`}>
         {/* Barra Superior (Topbar) */}
         <Topbar />
 
@@ -674,7 +773,8 @@ function Home() {
                 Estado operativo en tiempo real de caja, inventario y vencimiento de lotes.
               </p>
             </div>
-            {/* Selector de Rango de Fechas Interactivo con Dropdown */}
+            {/* Selector de Rango de Fechas Interactivo con Dropdown (solo en Panel Operativo) */}
+            {mainTab === 'DASHBOARD' && (
             <div className="relative" ref={dateFilterRef}>
               <button
                 type="button"
@@ -792,6 +892,7 @@ function Home() {
                 </div>
               )}
             </div>
+            )}
           </div>
 
           {/* Conmutador de Pestañas Principales (Dashboard Operativo vs Reportes Predictivos) */}
@@ -810,6 +911,7 @@ function Home() {
               </svg>
               <span>Panel Operativo y Alertas</span>
             </button>
+            {isAdmin && (
             <button
               type="button"
               onClick={() => setMainTab('PREDICTIVE')}
@@ -831,9 +933,10 @@ function Home() {
                 SES / SMA / WMA
               </span>
             </button>
+            )}
           </div>
 
-          {mainTab === 'PREDICTIVE' ? (
+          {isAdmin && mainTab === 'PREDICTIVE' ? (
             <PredictiveReportsTab />
           ) : (
             <>
@@ -923,17 +1026,38 @@ function Home() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-base font-bold text-zinc-100">Historial de ventas diarias</h3>
+                        <h3 className="text-base font-bold text-zinc-100">
+                          {salesTimeline.some((r) => String(r.periodKey || '').includes(':'))
+                            ? 'Historial de ventas por hora'
+                            : 'Historial de ventas diarias'}
+                        </h3>
                         <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/25">
                           {activeDateLabel}
                         </span>
                       </div>
-                      <p className="text-xs text-zinc-400">Ingresos reales registrados en caja por día de operación</p>
+                      <p className="text-xs text-zinc-400">
+                        {salesTimeline.some((r) => String(r.periodKey || '').includes(':'))
+                          ? 'Ingresos reales registrados en caja por hora de operación'
+                          : 'Ingresos reales registrados en caja por día de operación'}
+                      </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                    <span className="text-xs font-medium text-zinc-300">Ingresos (Bs.)</span>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                      <span className="text-xs font-medium text-zinc-300">Ingresos (Bs.)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportSalesReportPDF}
+                      className="btn-press px-3 py-1.5 rounded-lg bg-[#0c0e12] hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 hover:text-amber-400 text-xs font-semibold flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+                      title="Descargar informe de ventas del período seleccionado en PDF"
+                    >
+                      <svg className="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                      </svg>
+                      <span>Exportar PDF</span>
+                    </button>
                   </div>
                 </div>
 
@@ -949,7 +1073,8 @@ function Home() {
                     </div>
                   ) : (
                     <>
-                      <svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`} className="w-full h-80 overflow-visible select-none">
+                      <div className="w-full overflow-x-auto pb-2 custom-scrollbar">
+                        <svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`} className="w-full min-w-[680px] sm:min-w-0 h-64 sm:h-80 overflow-visible select-none">
                         <defs>
                           <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.26" />
@@ -1041,10 +1166,11 @@ function Home() {
                               fill="#a1a1aa"
                               className="font-mono tabular-nums font-medium"
                             >
-                              {p.date ? p.date.slice(5) : ''}
+                              {p.date ? (String(p.date).includes(':') ? p.date : String(p.date).slice(5)) : ''}
                             </text>
                           ))}
-                      </svg>
+                        </svg>
+                      </div>
 
                       {/* Tooltip flotante interactivo */}
                       {hoveredIndex !== null && points[hoveredIndex] && (
@@ -1078,7 +1204,7 @@ function Home() {
           {/* ========================================================================= */}
           {/* TABLA: ALERTA DE STOCK DEL PRODUCTO                                       */}
           {/* ========================================================================= */}
-          <div className="bg-[#12151c] border border-zinc-800/90 rounded-2xl p-6 space-y-4">
+          <div className="bg-[#12151c] border border-zinc-800/90 rounded-2xl p-4 sm:p-6 space-y-4">
             {/* Cabecera con Título e Icono de Información */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-2.5">
@@ -1120,7 +1246,7 @@ function Home() {
                 </div>
 
                 {/* Buscador de productos en alerta */}
-                <div className="relative min-w-[200px]">
+                <div className="relative w-full sm:w-auto sm:min-w-[200px]">
                   <input
                     type="text"
                     placeholder="Buscar producto o código..."
@@ -1164,8 +1290,8 @@ function Home() {
             </div>
 
             {/* Tabla con Filas Cebra */}
-            <div className="border border-zinc-800/90 rounded-xl overflow-hidden bg-[#0c0e12]">
-              <table className="w-full text-left text-xs">
+            <div className="border border-zinc-800/90 rounded-xl overflow-x-auto bg-[#0c0e12]">
+              <table className="w-full min-w-[640px] text-left text-xs">
                 <thead>
                   <tr className="bg-zinc-900/80 text-zinc-400 border-b border-zinc-800 text-[11px] font-semibold">
                     <th className="py-3 px-4">Producto</th>
@@ -1255,7 +1381,7 @@ function Home() {
                                 to={`/productsView?openHistory=${item.ProductoID}`}
                                 state={{ openHistoryFor: item.ProductoID }}
                                 title="Ver producto y abrir historial de existencias"
-                                className="text-[11px] text-amber-400 hover:text-amber-300 opacity-0 group-hover:opacity-100 transition-opacity duration-160 ease-out-expo font-semibold"
+                                className="text-[11px] text-amber-400 hover:text-amber-300 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-160 ease-out-expo font-semibold"
                               >
                                 Ver en productos →
                               </Link>
@@ -1278,23 +1404,24 @@ function Home() {
                 )}
               </div>
               {stockTotalPages > 1 && (
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
                   <button
                     onClick={() => setStockCurrentPage(1)}
                     disabled={stockValidPage === 1}
                     title="Primera página"
-                    className="px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs"
+                    className="hidden sm:inline-flex px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs"
                   >
                     «
                   </button>
                   <button
                     onClick={() => setStockCurrentPage(p => Math.max(1, p - 1))}
                     disabled={stockValidPage === 1}
-                    className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium"
+                    className="px-2 sm:px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium"
                   >
-                    Anterior
+                    <span className="hidden sm:inline">Anterior</span>
+                    <span className="sm:hidden">‹</span>
                   </button>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-center gap-1">
                     {getPaginationNumbers(stockValidPage, stockTotalPages).map((pageNum, idx) => {
                       if (pageNum === '...') {
                         return <span key={`stock-ellipsis-${idx}`} className="px-1 text-zinc-600 font-mono">…</span>;
@@ -1304,7 +1431,7 @@ function Home() {
                         <button
                           key={`stock-page-${pageNum}`}
                           onClick={() => setStockCurrentPage(pageNum)}
-                          className={`w-7 h-7 flex items-center justify-center font-mono tabular-nums text-xs rounded-lg transition-colors duration-160 ease-out-expo btn-press font-bold ${
+                          className={`min-w-[28px] h-7 px-1.5 flex items-center justify-center font-mono tabular-nums text-xs rounded-lg transition-colors duration-160 ease-out-expo btn-press font-bold ${
                             isActive
                               ? 'bg-amber-500 text-zinc-950 shadow-sm shadow-amber-500/20'
                               : 'bg-[#0c0e12] border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
@@ -1318,15 +1445,16 @@ function Home() {
                   <button
                     onClick={() => setStockCurrentPage(p => Math.min(stockTotalPages, p + 1))}
                     disabled={stockValidPage === stockTotalPages}
-                    className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium"
+                    className="px-2 sm:px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium"
                   >
-                    Siguiente
+                    <span className="hidden sm:inline">Siguiente</span>
+                    <span className="sm:hidden">›</span>
                   </button>
                   <button
                     onClick={() => setStockCurrentPage(stockTotalPages)}
                     disabled={stockValidPage === stockTotalPages}
                     title="Última página"
-                    className="px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs"
+                    className="hidden sm:inline-flex px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs"
                   >
                     »
                   </button>
@@ -1338,7 +1466,7 @@ function Home() {
           {/* ========================================================================= */}
           {/* TABLA 2: ALERTAS DE CADUCIDAD Y VENCIMIENTO DE LOTES (MOTOR FEFO)         */}
           {/* ========================================================================= */}
-          <div className="bg-[#12151c] border border-zinc-800/90 rounded-2xl p-6 space-y-5">
+          <div className="bg-[#12151c] border border-zinc-800/90 rounded-2xl p-4 sm:p-6 space-y-5">
             {/* Cabecera de la Sección */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-zinc-800/80 pb-4">
               <div className="flex items-center gap-3">
@@ -1454,8 +1582,8 @@ function Home() {
             </div>
 
             {/* Tabla de Lotes FEFO */}
-            <div className="border border-zinc-800/90 rounded-xl overflow-hidden bg-[#0c0e12]">
-              <table className="w-full text-left text-xs">
+            <div className="border border-zinc-800/90 rounded-xl overflow-x-auto bg-[#0c0e12]">
+              <table className="w-full min-w-[760px] text-left text-xs">
                 <thead>
                   <tr className="bg-zinc-900/80 text-zinc-400 border-b border-zinc-800 text-[11px] font-semibold whitespace-nowrap">
                     <th className="py-3 px-4">Producto</th>
@@ -1578,7 +1706,7 @@ function Home() {
                           {/* 6. Acción */}
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-2">
-                              {isExpired && (
+                              {isAdmin && isExpired && (
                                 <button
                                   type="button"
                                   onClick={(e) => handleDismissExpiredLot(e, lot)}
@@ -1615,23 +1743,24 @@ function Home() {
                 )}
               </div>
               {expiringTotalPages > 1 && (
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
                   <button
                     onClick={() => setExpiringCurrentPage(1)}
                     disabled={expiringValidPage === 1}
                     title="Primera página"
-                    className="px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs"
+                    className="hidden sm:inline-flex px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs"
                   >
                     «
                   </button>
                   <button
                     onClick={() => setExpiringCurrentPage(p => Math.max(1, p - 1))}
                     disabled={expiringValidPage === 1}
-                    className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium"
+                    className="px-2 sm:px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium"
                   >
-                    Anterior
+                    <span className="hidden sm:inline">Anterior</span>
+                    <span className="sm:hidden">‹</span>
                   </button>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-center gap-1">
                     {getPaginationNumbers(expiringValidPage, expiringTotalPages).map((pageNum, idx) => {
                       if (pageNum === '...') {
                         return <span key={`exp-ellipsis-${idx}`} className="px-1 text-zinc-600 font-mono">…</span>;
@@ -1641,7 +1770,7 @@ function Home() {
                         <button
                           key={`exp-page-${pageNum}`}
                           onClick={() => setExpiringCurrentPage(pageNum)}
-                          className={`w-7 h-7 flex items-center justify-center font-mono tabular-nums text-xs rounded-lg transition-colors duration-160 ease-out-expo btn-press font-bold ${
+                          className={`min-w-[28px] h-7 px-1.5 flex items-center justify-center font-mono tabular-nums text-xs rounded-lg transition-colors duration-160 ease-out-expo btn-press font-bold ${
                             isActive
                               ? 'bg-amber-500 text-zinc-950 shadow-sm shadow-amber-500/20'
                               : 'bg-[#0c0e12] border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
@@ -1655,15 +1784,16 @@ function Home() {
                   <button
                     onClick={() => setExpiringCurrentPage(p => Math.min(expiringTotalPages, p + 1))}
                     disabled={expiringValidPage === expiringTotalPages}
-                    className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium"
+                    className="px-2 sm:px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium"
                   >
-                    Siguiente
+                    <span className="hidden sm:inline">Siguiente</span>
+                    <span className="sm:hidden">›</span>
                   </button>
                   <button
                     onClick={() => setExpiringCurrentPage(expiringTotalPages)}
                     disabled={expiringValidPage === expiringTotalPages}
                     title="Última página"
-                    className="px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs"
+                    className="hidden sm:inline-flex px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs"
                   >
                     »
                   </button>

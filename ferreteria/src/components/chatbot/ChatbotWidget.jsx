@@ -114,7 +114,7 @@ function ChatbotWidget({ hidden = false }) {
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end font-sans">
       {/* Ventana flotante del Chat (Emil Kowalski: origin-bottom-right + animate-popover-in 180ms ease-out-expo) */}
       {isOpen && (
-        <div className="w-[350px] sm:w-[390px] h-[520px] max-h-[82vh] bg-[#12151c] border border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden mb-3 origin-bottom-right animate-popover-in">
+        <div className="w-[calc(100vw-2rem)] sm:w-[390px] h-[520px] max-h-[78vh] sm:max-h-[82vh] bg-[#12151c] border border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden mb-3 origin-bottom-right animate-popover-in">
           {/* Header del Chat */}
           <div className="bg-[#0c0e12] border-b border-zinc-800 px-4 py-3.5 flex items-center justify-between">
             <div className="flex items-center gap-3">

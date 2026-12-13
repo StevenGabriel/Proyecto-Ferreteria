@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { getProducts, deleteProduct, getLots, createLots, getKardex } from "../../services/api";
+import { getProducts, deleteProduct, getLots, createLots, getKardex, recordInventoryAdjustment } from "../../services/api";
 import Sidebar from "../../components/sidebar/sidebar";
 import Topbar from "../../components/topbar/topbar";
 import { useSidebar } from "../../context/SidebarContext";
@@ -116,6 +116,97 @@ function ProductView() {
   // Estado para el historial de lotes y movimientos Kardex
   const [productLotsHistory, setProductLotsHistory] = useState([]);
   const [productKardexHistory, setProductKardexHistory] = useState([]);
+
+  // Estado para Modal de Baja / Merma por daño, rotura o vencimiento
+  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
+  const [adjustProduct, setAdjustProduct] = useState(null);
+  const [adjustLots, setAdjustLots] = useState([]);
+  const [adjustLoteId, setAdjustLoteId] = useState("");
+  const [adjustType, setAdjustType] = useState("MERMA_DANO");
+  const [adjustQty, setAdjustQty] = useState("1");
+  const [adjustReason, setAdjustReason] = useState("");
+  const [adjustError, setAdjustError] = useState("");
+  const [isSavingAdjust, setIsSavingAdjust] = useState(false);
+
+  const openAdjustModal = (product) => {
+    setAdjustProduct(product);
+    setAdjustLoteId("");
+    setAdjustType("MERMA_DANO");
+    setAdjustQty("1");
+    setAdjustReason("");
+    setAdjustError("");
+    setOpenMenuId(null);
+    setIsAdjustModalOpen(true);
+    getLots(product.ProductoID)
+      .then((data) => {
+        const list = Array.isArray(data) ? data.filter((l) => (l.Stock || 0) > 0) : [];
+        setAdjustLots(list);
+        if (list.length > 0) {
+          setAdjustLoteId(String(list[0].LoteID));
+        }
+      })
+      .catch(() => setAdjustLots([]));
+  };
+
+  const handleSaveAdjust = async (e) => {
+    e.preventDefault();
+    if (!adjustProduct) return;
+    setAdjustError("");
+
+    const selectedLot = adjustLots.find((l) => String(l.LoteID) === String(adjustLoteId));
+    if (!selectedLot) {
+      setAdjustError("Debes seleccionar el lote afectado.");
+      return;
+    }
+
+    const qtyNum = parseInt(adjustQty, 10);
+    const maxAllowed = parseInt(selectedLot.Stock || 0, 10);
+
+    if (isNaN(qtyNum) || qtyNum <= 0) {
+      setAdjustError("Ingresa una cantidad válida mayor a 0.");
+      return;
+    }
+    if (qtyNum > maxAllowed) {
+      setAdjustError(`La cantidad (${qtyNum}) supera el stock disponible del lote #${selectedLot.LoteID} (${maxAllowed} ${adjustProduct.Unidad?.Nombre || "unid."}).`);
+      return;
+    }
+    if (!adjustReason.trim() || adjustReason.trim().length < 4) {
+      setAdjustError("Describe brevemente el motivo de la baja o merma (mínimo 4 caracteres).");
+      return;
+    }
+
+    let responsable = "Administrador";
+    try {
+      const saved = localStorage.getItem("cyc_user_session");
+      if (saved) {
+        const u = JSON.parse(saved);
+        if (u?.Nombre) responsable = u.Nombre;
+      }
+    } catch {}
+
+    setIsSavingAdjust(true);
+    try {
+      await recordInventoryAdjustment({
+        ProductoID: adjustProduct.ProductoID,
+        LoteID: adjustLoteId ? parseInt(adjustLoteId, 10) : null,
+        tipoAjuste: adjustType,
+        cantidad: qtyNum,
+        motivo: adjustReason.trim(),
+        documentoReferencia: `BAJA-${adjustProduct.ProductoID}-${Date.now().toString().slice(-4)}`,
+        usuarioResponsable: responsable
+      });
+      setIsAdjustModalOpen(false);
+      setToastMessage(`Baja registrada (-${qtyNum} ${adjustProduct.Unidad?.Nombre || "unid."}) para "${adjustProduct.Nombre}" en el Kardex.`);
+      setShowToast(true);
+      playSuccessSound();
+      fetchAllProducts();
+    } catch (err) {
+      console.error("Error registrando baja/merma:", err);
+      setAdjustError(err?.response?.data?.message || "No se pudo registrar la baja de inventario.");
+    } finally {
+      setIsSavingAdjust(false);
+    }
+  };
 
   const openHistoryModal = (product) => {
     setHistoryProduct(product);
@@ -416,7 +507,7 @@ function ProductView() {
     <div className="bg-[#0c0e12] text-zinc-100 min-h-screen font-sans flex w-full max-w-full overflow-x-hidden" onClick={() => setOpenMenuId(null)}>
       <Sidebar activeItem={activeMenu} />
 
-      <main className={`flex-1 min-w-0 w-full overflow-x-hidden transition-[margin-left] duration-220 ease-out-expo ${isCollapsed ? 'ml-20' : 'ml-64'} min-h-screen bg-[#0c0e12] flex flex-col`}>
+      <main className={`flex-1 min-w-0 w-full overflow-x-hidden transition-[margin-left] duration-220 ease-out-expo ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'} min-h-screen bg-[#0c0e12] flex flex-col`}>
         <Topbar />
 
         <div className="p-6 md:p-8 max-w-[1920px] w-full min-w-0 mx-auto space-y-6 flex-1">
@@ -595,6 +686,15 @@ function ProductView() {
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                                   </svg>
                                   <span>Agregar o editar el stock de apertura</span>
+                                </button>
+
+                                <button
+                                  onClick={() => openAdjustModal(p)}
+                                  disabled={(p.Stock || 0) <= 0}
+                                  className="w-full text-left px-4 py-2 hover:bg-zinc-800/70 text-rose-400 font-semibold flex items-center gap-2.5 transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                  <span className="w-4 h-4 shrink-0" />
+                                  <span>Registrar baja</span>
                                 </button>
 
                                 <button
@@ -911,7 +1011,7 @@ function ProductView() {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-zinc-400">Ajustes de inventario:</span>
+                    <span className="text-zinc-400">Ajustes positivos / devoluciones:</span>
                     <span className={`font-semibold font-mono tabular-nums ${ajustesIngreso > 0 ? "text-emerald-400 font-bold" : "text-zinc-400"}`}>
                       {ajustesIngreso.toFixed(2)} {unitLabel}
                     </span>
@@ -933,7 +1033,7 @@ function ProductView() {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-zinc-400">Ajuste total de stock:</span>
+                    <span className="text-zinc-400">Ajustes negativos de stock:</span>
                     <span className={`font-semibold font-mono tabular-nums ${ajustesSalida > 0 ? "text-amber-400 font-bold" : "text-zinc-400"}`}>
                       {ajustesSalida.toFixed(2)} {unitLabel}
                     </span>
@@ -970,8 +1070,8 @@ function ProductView() {
                 <thead className="bg-[#12151c] text-zinc-400 font-extrabold uppercase text-[10px] tracking-wider sticky top-0 border-b border-zinc-800">
                   <tr>
                     <th className="px-4 py-3">Tipo</th>
-                    <th className="px-4 py-3">Cambio de cantidad</th>
-                    <th className="px-4 py-3">Nueva cantidad</th>
+                    <th className="px-4 py-3">Stock del lote</th>
+                    <th className="px-4 py-3">Stock acumulado</th>
                     <th className="px-4 py-3">Fecha</th>
                     <th className="px-4 py-3">Número de referencia / Nota</th>
                     <th className="px-4 py-3">Usuario</th>
@@ -1317,6 +1417,147 @@ function ProductView() {
                 Sí, eliminar
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Registrar Baja / Merma (Daño, Rotura, Vencimiento o Ajuste) */}
+      {isAdjustModalOpen && adjustProduct && (
+        <div className="bg-black/75 backdrop-blur-sm fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="bg-[#12151c] border border-zinc-800/80 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl animate-modal-in">
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-center text-rose-400 shrink-0">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-zinc-100">Registrar Baja / Merma</h3>
+                  <p className="text-xs text-zinc-400 mt-0.5 line-clamp-1" title={adjustProduct.Nombre}>
+                    {adjustProduct.Nombre}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAdjustModalOpen(false)}
+                className="text-zinc-400 hover:text-zinc-100 p-1 rounded-lg transition-colors"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#0c0e12] border border-zinc-800/80 rounded-xl text-xs">
+              <span className="text-zinc-400 font-semibold">Stock actual disponible:</span>
+              <span className="font-mono tabular-nums font-extrabold text-amber-400">
+                {adjustProduct.Stock || 0} {adjustProduct.Unidad?.Nombre || "unid."}
+              </span>
+            </div>
+
+            {adjustError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold rounded-xl">
+                {adjustError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveAdjust} className="space-y-4 text-xs">
+              <div>
+                <label className="block mb-1.5 font-bold text-zinc-300">Tipo de salida</label>
+                <select
+                  value={adjustType}
+                  onChange={(e) => setAdjustType(e.target.value)}
+                  className="w-full px-3 py-2.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-100 font-semibold outline-none focus:border-amber-500/60"
+                >
+                  <option value="MERMA_DANO">Baja por daño / rotura en tienda</option>
+                  <option value="AJUSTE_SALIDA">Ajuste de inventario (faltante físico)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block mb-1.5 font-bold text-zinc-300">
+                  Lote afectado <span className="text-amber-400">*</span>
+                </label>
+                <select
+                  value={adjustLoteId}
+                  onChange={(e) => {
+                    setAdjustLoteId(e.target.value);
+                    const lotObj = adjustLots.find((l) => String(l.LoteID) === e.target.value);
+                    if (lotObj && parseInt(adjustQty, 10) > (lotObj.Stock || 0)) {
+                      setAdjustQty(String(lotObj.Stock || 1));
+                    }
+                  }}
+                  className="w-full px-3 py-2.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-100 font-mono tabular-nums outline-none focus:border-amber-500/60"
+                  required
+                >
+                  {adjustLots.length === 0 ? (
+                    <option value="">Sin lotes con stock disponible</option>
+                  ) : (
+                    adjustLots.map((l) => (
+                      <option key={l.LoteID} value={String(l.LoteID)}>
+                        Lote #{l.LoteID} — {l.Stock} {adjustProduct.Unidad?.Nombre || "unid."} {l.FechaVencimiento ? `(Vence: ${l.FechaVencimiento})` : ""}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="font-bold text-zinc-300">
+                    Cantidad a dar de baja <span className="text-amber-400">*</span>
+                  </label>
+                  {adjustLoteId && (
+                    <span className="text-[11px] font-mono tabular-nums text-amber-400 font-semibold">
+                      Máx. del lote: {adjustLots.find((l) => String(l.LoteID) === String(adjustLoteId))?.Stock || 0} {adjustProduct.Unidad?.Nombre || "unid."}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="number"
+                  min="1"
+                  max={adjustLots.find((l) => String(l.LoteID) === String(adjustLoteId))?.Stock || 1}
+                  step="1"
+                  value={adjustQty}
+                  onKeyDown={blockNegativeNumberKeyDown}
+                  onChange={(e) => setAdjustQty(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-100 font-mono tabular-nums font-bold outline-none focus:border-amber-500/60"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block mb-1.5 font-bold text-zinc-300">
+                  Motivo / Observación <span className="text-amber-400">*</span>
+                </label>
+                <textarea
+                  rows="2"
+                  placeholder="Ej. 3 palas con mango roto durante descarga en almacén..."
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-[#0c0e12] border border-zinc-800 rounded-xl text-zinc-100 placeholder-zinc-500 outline-none focus:border-amber-500/60 resize-none"
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-zinc-800/80">
+                <button
+                  type="button"
+                  disabled={isSavingAdjust}
+                  onClick={() => setIsAdjustModalOpen(false)}
+                  className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold rounded-xl text-xs transition-colors duration-150 btn-press active:scale-[0.97]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingAdjust}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-xs transition-colors duration-150 btn-press active:scale-[0.97] disabled:opacity-50"
+                >
+                  {isSavingAdjust ? "Registrando..." : "Confirmar Baja"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

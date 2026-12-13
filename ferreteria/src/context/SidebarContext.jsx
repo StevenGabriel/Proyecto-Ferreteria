@@ -7,6 +7,7 @@ export function SidebarProvider({ children }) {
     const saved = localStorage.getItem('sidebar-collapsed');
     return saved === 'true';
   });
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   const toggleSidebar = () => {
     setIsCollapsed((prev) => {
@@ -16,8 +17,21 @@ export function SidebarProvider({ children }) {
     });
   };
 
+  const openMobileSidebar = () => setIsMobileOpen(true);
+  const closeMobileSidebar = () => setIsMobileOpen(false);
+  const toggleMobileSidebar = () => setIsMobileOpen((prev) => !prev);
+
   return (
-    <SidebarContext.Provider value={{ isCollapsed, toggleSidebar }}>
+    <SidebarContext.Provider
+      value={{
+        isCollapsed,
+        toggleSidebar,
+        isMobileOpen,
+        openMobileSidebar,
+        closeMobileSidebar,
+        toggleMobileSidebar
+      }}
+    >
       {children}
     </SidebarContext.Provider>
   );

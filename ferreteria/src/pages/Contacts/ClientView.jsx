@@ -139,7 +139,7 @@ const isNitDocumentType = (tipoDoc) => String(tipoDoc || '').startsWith('NIT');
 
 const getDocumentFieldLabel = (tipoDoc) => {
   if (isCiDocumentType(tipoDoc)) return 'Número de CI:';
-  return 'Número de Factura / NIT:';
+  return 'NIT / CI para Comprobante:';
 };
 
 const getDocumentPlaceholder = (tipoDoc) => {
@@ -223,7 +223,7 @@ function ClientView() {
               SegundoNombre: c.SegundoNombre || '',
               Apellidos: c.Apellidos || '',
               Nombre: c.Nombre || c.name || c.NombreEmpresa || 'Cliente',
-              RazonSocial: c.RazonSocial || c.Nombre || c.name || 'SIN NOMBRE',
+              RazonSocial: (c.RazonSocial || c.Nombre || c.name || 'SIN NOMBRE').toUpperCase(),
               TipoDocumentoSIAT: c.TipoDocumentoSIAT || 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
               NIT: c.NIT || c.nit || '0',
               Movil: c.Movil || c.Telefono || c.phone || '0',
@@ -346,7 +346,44 @@ function ClientView() {
               }
             });
 
-            return sortClientsConsistently(Array.from(mergedMap.values()));
+            const sorted = sortClientsConsistently(Array.from(mergedMap.values()));
+            try {
+              const posFormat = sorted.map(c => ({
+                id: c.ClienteID,
+                ClienteID: c.ClienteID,
+                TipoContacto: c.TipoContacto,
+                CodigoContacto: c.CodigoContacto,
+                NombreEmpresa: c.NombreEmpresa,
+                Prefijo: c.Prefijo,
+                Nombres: c.Nombres,
+                SegundoNombre: c.SegundoNombre,
+                Apellidos: c.Apellidos,
+                name: c.Nombre,
+                Nombre: c.Nombre,
+                RazonSocial: c.RazonSocial,
+                TipoDocumentoSIAT: c.TipoDocumentoSIAT,
+                nit: c.NIT,
+                NIT: c.NIT,
+                phone: c.Movil,
+                Movil: c.Movil,
+                Telefono: c.Movil,
+                TelefonoAlternativo: c.TelefonoAlternativo,
+                LineaFija: c.LineaFija,
+                email: c.Email,
+                Email: c.Email,
+                FechaNacimiento: c.FechaNacimiento,
+                AsignadoA: c.AsignadoA,
+                address: c.Direccion,
+                Direccion: c.Direccion,
+                Ciudad: c.Ciudad,
+                NivelLealtad: c.NivelLealtad || 'Estandar',
+                DescuentoPorcentaje: c.DescuentoPorcentaje !== undefined ? c.DescuentoPorcentaje : 0,
+                TotalComprasAcumulado: c.TotalComprasAcumulado || 0,
+                createdAt: c.createdAt
+              }));
+              localStorage.setItem('cyc_pos_clients', JSON.stringify(posFormat));
+            } catch {}
+            return sorted;
           });
         }
       })
@@ -646,7 +683,7 @@ function ClientView() {
       return { error: 'Los apellidos solo aceptan letras y deben tener al menos 3 caracteres.' };
     }
     if (razonSocial && razonSocial.length < 3) {
-      return { error: 'La razón social para facturación debe tener al menos 3 caracteres.' };
+      return { error: 'La razón social para comprobante de venta debe tener al menos 3 caracteres.' };
     }
 
     const movil = data.Movil.trim();
@@ -690,7 +727,7 @@ function ClientView() {
       }
     } else if (isNitDocumentType(data.TipoDocumentoSIAT)) {
       if (rawDoc && rawDoc !== '0' && !/^[0-9]{5,12}(-[0-9A-Z]{1,2})?$/.test(rawDoc.toUpperCase())) {
-        return { error: 'El Número de Factura / NIT debe tener entre 5 y 12 dígitos (ej. 280376027 o 4502616-1S).' };
+        return { error: 'El NIT / CI debe tener entre 5 y 12 dígitos (ej. 280376027 o 4502616-1S).' };
       }
       resolvedNIT = rawDoc ? rawDoc.toUpperCase() : '0';
     } else if (rawDoc && rawDoc !== '0') {
@@ -801,7 +838,7 @@ function ClientView() {
       'Tipo',
       'Nivel Lealtad',
       'Nombre / Empresa',
-      'Razón Social Factura',
+      'Razón Social (Comprobante)',
       'Tipo Documento',
       'NIT / CI',
       'Móvil / Teléfono',
@@ -838,7 +875,7 @@ function ClientView() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `Clientes_Facturacion_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `Clientes_Comprobantes_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -880,7 +917,7 @@ function ClientView() {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(212, 212, 216); // zinc-300
-    doc.text('LISTADO OFICIAL DE CLIENTES Y REGISTRO DE FACTURACIÓN', 14, 17);
+    doc.text('LISTADO OFICIAL DE CLIENTES Y DATOS DE COMPROBANTE', 14, 17);
 
     doc.setFontSize(8);
     doc.setTextColor(161, 161, 170); // zinc-400
@@ -910,7 +947,7 @@ function ClientView() {
     autoTable(doc, {
       startY: 28,
       margin: { left: 14, right: 14, bottom: 15 },
-      head: [['#', 'ID CONTACTO', 'TIPO', 'NIVEL', 'NOMBRE / EMPRESA', 'RAZÓN SOCIAL FACTURA', 'NIT / CI', 'MÓVIL / TELF.', 'EMAIL', 'UBICACIÓN / CIUDAD']],
+      head: [['#', 'ID CONTACTO', 'TIPO', 'NIVEL', 'NOMBRE / EMPRESA', 'RAZÓN SOCIAL', 'NIT / CI', 'MÓVIL / TELF.', 'EMAIL', 'UBICACIÓN / CIUDAD']],
       body: tableBody,
       theme: 'grid',
       headStyles: {
@@ -953,7 +990,7 @@ function ClientView() {
     });
 
     const fileDate = new Date().toISOString().slice(0, 10);
-    doc.save(`Clientes_Facturacion_${fileDate}.pdf`);
+    doc.save(`Clientes_Comprobantes_${fileDate}.pdf`);
     triggerToast('Reporte PDF de clientes generado exitosamente.');
   };
 
@@ -1160,13 +1197,13 @@ function ClientView() {
         </div>
       </div>
 
-      {/* SECCIÓN FACTURACIÓN */}
+      {/* SECCIÓN COMPROBANTE DE VENTA */}
       <div className="p-3.5 bg-[#0c0e12] border border-zinc-800/80 rounded-xl space-y-3">
         <h4 className="font-extrabold text-zinc-200 text-xs flex items-center gap-1.5 uppercase tracking-wide">
           <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
-          Datos de Facturación
+          Datos para Comprobante de Venta
         </h4>
 
         <div>
@@ -1175,7 +1212,7 @@ function ClientView() {
             type="text"
             value={formData.RazonSocial}
             onChange={(e) => setFormData({ ...formData, RazonSocial: e.target.value.toUpperCase() })}
-            placeholder="Razón social que figurará en la factura (Ej. DANIEL RODRIGUEZ o PORTE ASESORIA Y CONFECCION S.R.L.)"
+            placeholder="Razón social que figurará en el comprobante de venta (Ej. DANIEL RODRIGUEZ o PORTE ASESORIA Y CONFECCION S.R.L.)"
             className="w-full bg-[#12151c] border border-zinc-800 rounded-lg px-3 py-2 text-zinc-100 font-bold outline-none focus:border-amber-500/60 uppercase tracking-wide transition-colors"
           />
         </div>
@@ -1328,7 +1365,7 @@ function ClientView() {
     <div className="bg-[#0c0e12] text-zinc-100 min-h-screen font-sans flex w-full max-w-full overflow-x-hidden">
       <Sidebar activeItem="clientes" />
 
-      <main className={`flex-1 min-w-0 w-full transition-[margin-left] duration-220 ease-out-expo ${isCollapsed ? 'ml-20' : 'ml-64'} min-h-screen bg-[#0c0e12] flex flex-col overflow-x-hidden`}>
+      <main className={`flex-1 min-w-0 w-full transition-[margin-left] duration-220 ease-out-expo ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'} min-h-screen bg-[#0c0e12] flex flex-col overflow-x-hidden`}>
         <Topbar />
 
         <div className="p-6 md:p-8 max-w-[1920px] w-full mx-auto space-y-6 flex-1 min-w-0">
@@ -1339,7 +1376,7 @@ function ClientView() {
                 Clientes
               </h1>
               <span className="text-zinc-400 text-sm font-medium">
-                Administra tus Clientes y datos de Facturación
+                Administra tus Clientes y datos para Comprobante de Venta
               </span>
             </div>
 
@@ -1400,7 +1437,7 @@ function ClientView() {
                     className="w-full bg-[#12151c] border border-zinc-800 rounded-xl px-3 py-2 text-zinc-100 font-medium outline-none focus:border-amber-500/60 transition-colors"
                   >
                     <option value="ALL">Todos los documentos</option>
-                    <option value="WITH_NIT">Con NIT / CI (Factura)</option>
+                    <option value="WITH_NIT">Con NIT / CI (Comprobante)</option>
                     <option value="WITHOUT_NIT">Sin NIT / Mostrador (0)</option>
                   </select>
                 </div>
@@ -1554,7 +1591,7 @@ function ClientView() {
                       {visibleColumns.tipo && <th className="px-4 py-3.5 font-bold">Tipo</th>}
                       {visibleColumns.programaLealtad && <th className="px-4 py-3.5 font-bold text-amber-400">Nivel Lealtad</th>}
                       {visibleColumns.nombre && <th className="px-4 py-3.5 font-bold">Nombre / Empresa</th>}
-                      {visibleColumns.razonSocial && <th className="px-4 py-3.5 font-bold">Razón Social Factura</th>}
+                      {visibleColumns.razonSocial && <th className="px-4 py-3.5 font-bold">Razón Social (Comprobante)</th>}
                       {visibleColumns.nit && <th className="px-4 py-3.5 font-bold">NIT / CI</th>}
                       {visibleColumns.email && <th className="px-4 py-3.5 font-bold">Email</th>}
                       {visibleColumns.telefono && <th className="px-4 py-3.5 font-bold">Móvil / Teléfono</th>}
@@ -1834,7 +1871,7 @@ function ClientView() {
                   </div>
                 )}
                 <div className="col-span-2">
-                  <span className="text-zinc-500 block font-semibold">Razón Social para Facturación:</span>
+                  <span className="text-zinc-500 block font-semibold">Razón Social para Comprobante de Venta:</span>
                   <span className="font-bold text-zinc-100 uppercase">{selectedClient.RazonSocial || 'SIN NOMBRE'}</span>
                 </div>
                 <div>

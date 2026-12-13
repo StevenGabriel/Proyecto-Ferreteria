@@ -25,6 +25,7 @@ function WarehouseView() {
 
   // Toast
   const [toastMessage, setToastMessage] = useState("");
+  const [toastType, setToastType] = useState("success");
   const [showToast, setShowToast] = useState(false);
 
   // Paginación
@@ -117,6 +118,7 @@ function WarehouseView() {
       createWarehouse(data)
         .then((newWh) => {
           setWarehouses([...warehouses, newWh]);
+          setToastType("success");
           setToastMessage("¡Almacén registrado con éxito!");
           setShowToast(true);
           playSuccessSound();
@@ -130,6 +132,7 @@ function WarehouseView() {
       updateWarehouse(warehouseId, data)
         .then((updated) => {
           setWarehouses(warehouses.map((w) => (w.AlmacenID === warehouseId ? updated : w)));
+          setToastType("success");
           setToastMessage("¡Almacén actualizado con éxito!");
           setShowToast(true);
           playSuccessSound();
@@ -152,6 +155,7 @@ function WarehouseView() {
       deleteWarehouse(warehouseToDelete.AlmacenID)
         .then(() => {
           setWarehouses(warehouses.filter((w) => w.AlmacenID !== warehouseToDelete.AlmacenID));
+          setToastType("success");
           setToastMessage("¡Almacén eliminado con éxito!");
           setShowToast(true);
           playSuccessSound();
@@ -160,8 +164,12 @@ function WarehouseView() {
         })
         .catch((err) => {
           console.error("Error al eliminar almacén:", err);
-          alert("Error al eliminar el almacén.");
+          const msg = err?.response?.data?.message || "No se pudo eliminar el almacén.";
+          setToastType("error");
+          setToastMessage(msg);
+          setShowToast(true);
           setIsDeleteModalOpen(false);
+          setWarehouseToDelete(null);
         });
     }
   };
@@ -183,7 +191,7 @@ function WarehouseView() {
     <div className="bg-[#0c0e12] text-zinc-100 min-h-screen font-sans flex">
       <Sidebar activeItem={activeMenu} />
 
-      <main className={`flex-1 transition-[margin-left] duration-220 ease-out-expo ${isCollapsed ? 'ml-20' : 'ml-64'} min-h-screen bg-[#0c0e12] flex flex-col`}>
+      <main className={`flex-1 min-w-0 transition-[margin-left] duration-220 ease-out-expo ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'} min-h-screen bg-[#0c0e12] flex flex-col`}>
         <Topbar />
 
         <div className="p-6 md:p-8 max-w-[1920px] w-full mx-auto space-y-6 flex-1">
@@ -436,13 +444,43 @@ function WarehouseView() {
 
       {/* Toast */}
       {showToast && (
-        <div className="fixed top-20 right-8 z-50 max-w-sm w-full bg-[#12151c] border border-emerald-500/30 rounded-xl p-4 shadow-2xl flex items-center gap-3 animate-toast-in">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 flex-shrink-0">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
+        <div
+          className={`fixed top-20 right-8 z-50 max-w-md w-full bg-[#12151c] border rounded-xl p-4 shadow-2xl flex items-start gap-3 animate-toast-in ${
+            toastType === "error" ? "border-amber-500/40" : "border-emerald-500/30"
+          }`}
+        >
+          <div
+            className={`w-8 h-8 rounded-lg border flex items-center justify-center flex-shrink-0 ${
+              toastType === "error"
+                ? "bg-amber-500/10 border-amber-500/30 text-amber-400"
+                : "bg-emerald-500/10 border-emerald-500/25 text-emerald-400"
+            }`}
+          >
+            {toastType === "error" ? (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            )}
           </div>
-          <p className="flex-1 text-zinc-100 text-sm font-semibold">{toastMessage}</p>
+          <div className="flex-1 min-w-0">
+            {toastType === "error" && (
+              <p className="text-[11px] font-bold uppercase tracking-wide text-amber-400 mb-0.5">Acción no permitida</p>
+            )}
+            <p className="text-zinc-100 text-xs sm:text-sm font-semibold leading-snug">{toastMessage}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowToast(false)}
+            className="text-zinc-400 hover:text-zinc-100 p-1 rounded-lg transition-colors duration-150 cursor-pointer"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
         </div>
       )}
     </div>

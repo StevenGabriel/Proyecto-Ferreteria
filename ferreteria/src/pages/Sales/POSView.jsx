@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/sidebar/sidebar';
 import Topbar from '../../components/topbar/topbar';
 import { useSidebar } from '../../context/SidebarContext';
-import { getProducts, getCategories, getBrands, createSale, updateSale, updateSaleInvoice, getRecentSales, getClients, getCashRegisterStatus, openCashRegister, getLastCashRegister, closeCashRegister, addCashInflow, getOnlineOrders } from '../../services/api';
+import { getProducts, getCategories, getBrands, createSale, updateSale, updateSaleInvoice, voidInvoice, getRecentSales, getClients, getCashRegisterStatus, openCashRegister, getLastCashRegister, closeCashRegister, addCashInflow, getOnlineOrders } from '../../services/api';
 import { generateInvoicePdf, generateCashClosePdf } from '../../utils/invoicePdfGenerator';
 import { LOYALTY_TIERS } from '../../constants/loyalty';
 
@@ -170,6 +170,7 @@ function POSView() {
       }
   );
   const [clientQuickSearch, setClientQuickSearch] = useState('');
+  const [mobilePosTab, setMobilePosTab] = useState('catalog');
   const [showClientQuickDropdown, setShowClientQuickDropdown] = useState(false);
   const [showNewClientModal, setShowNewClientModal] = useState(false);
   const [newClientForm, setNewClientForm] = useState({
@@ -288,6 +289,8 @@ function POSView() {
   const [showRecentSalesModal, setShowRecentSalesModal] = useState(false);
   const [showCalculatorModal, setShowCalculatorModal] = useState(false);
   const [showCancelConfirmModal, setShowCancelConfirmModal] = useState(false);
+  const [saleToAnnul, setSaleToAnnul] = useState(null);
+  const [isAnnullingSale, setIsAnnullingSale] = useState(false);
   const [editingCartItem, setEditingCartItem] = useState(null); // Producto del ticket que se está editando
   const [itemUnitPrice, setItemUnitPrice] = useState('');
   const [itemDescription, setItemDescription] = useState('');
@@ -553,6 +556,7 @@ function POSView() {
                 id: dbc.id || dbc.ClienteID,
                 ClienteID: dbc.ClienteID || dbc.id,
                 name: dbc.name || dbc.Nombre,
+                RazonSocial: (dbc.RazonSocial || dbc.name || dbc.Nombre || 'SIN NOMBRE').toUpperCase(),
                 nit: nitStr,
                 phone: dbc.phone || dbc.Telefono || '-',
                 email: dbc.email || dbc.Email || '',
@@ -567,6 +571,7 @@ function POSView() {
                 id: 903,
                 ClienteID: 903,
                 name: 'Roberto Guzmán Torrico',
+                RazonSocial: 'ROBERTO GUZMÁN',
                 nit: '8493021015',
                 phone: '71239847',
                 email: 'oro@ferreteria.com',
@@ -1711,9 +1716,57 @@ function POSView() {
     showToast(`Venta #${saleNum} cargada al ticket. Modifique productos o cobre con Efectivo.`, 'info');
   };
 
-  // Borrar venta
-  const handleDeleteRecentSale = (s) => {
-    showToast(`La transacción #${s.ventaID || s.id} está asegurada en la Base de Datos.`, 'info');
+  // Anular venta directa / nota de venta (si tiene comprobante nominal, derivar a /comprobantes)
+  const handleDeleteRecentSale = async (s) => {
+    const ventaId = s.ventaID || (typeof s.id === 'string' ? parseInt(s.id.replace(/\D/g, ''), 10) : s.id);
+    const nitStr = String(s.nit || '').trim();
+    const cliStr = String(s.client || '').trim().toUpperCase();
+    const hasNominalComprobante =
+      nitStr !== '' &&
+      nitStr !== '0' &&
+      cliStr !== '' &&
+      cliStr !== 'CLIENTE GENERAL' &&
+      cliStr !== 'SIN NOMBRE' &&
+      cliStr !== 'CLIENTE PRUEBA';
+
+    if (hasNominalComprobante) {
+      showToast(`La venta #${ventaId} cuenta con Comprobante de Venta emitido. Anúlala desde el módulo Comprobantes.`, 'info');
+      return;
+    }
+
+    // Validar que la nota de venta corresponda al día actual (no permitir anular ventas de días anteriores)
+    const now = new Date();
+    const todayStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+    const saleDatePart = String(s.time || '').split(' ')[0];
+    if (saleDatePart && saleDatePart !== todayStr) {
+      showToast(`Solo se pueden anular notas de venta del día actual (${todayStr}). La venta #${ventaId} pertenece a una jornada anterior (${saleDatePart}).`, 'error');
+      return;
+    }
+
+    setSaleToAnnul({ sale: s, ventaId });
+  };
+
+  const handleConfirmAnnulSale = async () => {
+    if (!saleToAnnul) return;
+    const { sale: s, ventaId } = saleToAnnul;
+    setIsAnnullingSale(true);
+    try {
+      await voidInvoice(ventaId, {
+        motivo: 'Anulación de nota de venta desde POS',
+        empleado: currentUser?.Nombre || 'Operador POS'
+      });
+      setRecentSales((prev) => prev.filter((item) => (item.ventaID || item.id) !== (s.ventaID || s.id)));
+      getProducts()
+        .then((prods) => { if (Array.isArray(prods)) setProducts(prods); })
+        .catch(() => {});
+      setSaleToAnnul(null);
+      showToast(`Nota de venta #${ventaId} anulada con éxito. Stock restituido al inventario.`, 'success');
+    } catch (err) {
+      console.error('Error anulando venta desde POS:', err);
+      showToast(err?.response?.data?.message || `No se pudo anular la venta #${ventaId}.`, 'error');
+    } finally {
+      setIsAnnullingSale(false);
+    }
   };
 
   // -------------------------------------------------------------
@@ -1875,7 +1928,7 @@ function POSView() {
       <div className="bg-[#0c0e12] text-zinc-100 min-h-screen font-sans flex selection:bg-amber-500/30 selection:text-amber-200">
         <Sidebar activeItem="vender" />
 
-        <main className={`flex-1 transition-[margin-left] duration-220 ease-out-expo ${isCollapsed ? 'ml-20' : 'ml-64'} min-h-screen bg-[#0c0e12] flex flex-col`}>
+        <main className={`flex-1 min-w-0 transition-[margin-left] duration-220 ease-out-expo ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'} min-h-screen bg-[#0c0e12] flex flex-col`}>
           <Topbar />
 
           <div className="p-6 md:p-8 max-w-[1600px] w-full mx-auto space-y-6 flex-1 flex flex-col justify-between">
@@ -2087,21 +2140,22 @@ function POSView() {
   }
 
   return (
-    <div className="bg-[#0c0e12] text-zinc-100 min-h-screen font-sans flex flex-col select-none overflow-hidden h-screen">
+    <div className="bg-[#0c0e12] text-zinc-100 h-[100dvh] font-sans flex flex-col select-none overflow-hidden">
       {/* ========================================================================= */}
       {/* 1. BARRA SUPERIOR DE ENCABEZADO POS                                       */}
       {/* ========================================================================= */}
-      <header className="bg-[#12151c] border-b border-zinc-800/80 px-4 py-2 flex items-center justify-between flex-shrink-0 z-20">
-        <div className="flex items-center gap-3">
+      <header className="bg-[#12151c] border-b border-zinc-800/80 px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2 flex-shrink-0 z-20">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             to="/dashboard"
-            className="btn-press flex items-center gap-2 px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-zinc-100 rounded-lg text-xs font-bold transition-colors border border-zinc-800"
+            className="btn-press flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-zinc-100 rounded-lg text-xs font-bold transition-colors border border-zinc-800 shrink-0"
             title="Salir del Punto de Venta y volver al Panel"
           >
             <svg className="w-4 h-4 text-zinc-400" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
-            <span>Salir del POS</span>
+            <span className="hidden sm:inline">Salir del POS</span>
+            <span className="sm:hidden">Salir</span>
           </Link>
 
           <div className="hidden xl:flex items-center gap-2">
@@ -2148,13 +2202,14 @@ function POSView() {
           <button
             type="button"
             onClick={() => setShowCashInModal(true)}
-            className="btn-press flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 rounded-lg text-xs font-bold transition-colors cursor-pointer border border-emerald-500/30 mr-1"
+            className="btn-press flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 rounded-lg text-xs font-bold transition-colors cursor-pointer border border-emerald-500/30"
             title="Ingresar aumento de efectivo o cambio a la caja"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
             </svg>
-            <span>Ingreso a caja</span>
+            <span className="hidden sm:inline">Ingreso a caja</span>
+            <span className="sm:hidden">Ingreso</span>
           </button>
 
           {/* Botón Pantalla Completa */}
@@ -2166,7 +2221,7 @@ function POSView() {
                 document.exitFullscreen().catch(() => {});
               }
             }}
-            className="btn-press p-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-zinc-100 rounded-lg transition-colors border border-zinc-800"
+            className="hidden sm:inline-flex btn-press p-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-zinc-100 rounded-lg transition-colors border border-zinc-800"
             title="Pantalla Completa"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -2178,25 +2233,74 @@ function POSView() {
           <button
             type="button"
             onClick={handleOpenCloseRegisterModal}
-            className="btn-press flex items-center gap-1.5 px-3 py-1.5 bg-red-600/15 hover:bg-red-600/25 text-red-400 rounded-lg text-xs font-bold transition-colors cursor-pointer border border-red-500/30 ml-1"
+            className="btn-press flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-red-600/15 hover:bg-red-600/25 text-red-400 rounded-lg text-xs font-bold transition-colors cursor-pointer border border-red-500/30"
             title="Cerrar caja registradora del turno"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
-            <span>Arqueo y Cierre</span>
+            <span className="hidden sm:inline">Arqueo y Cierre</span>
+            <span className="sm:hidden">Cierre</span>
           </button>
         </div>
       </header>
 
+      {/* Selector de Vista en Móvil (< lg): Catálogo vs Ticket */}
+      <div className="lg:hidden bg-[#12151c] border-b border-zinc-800/80 px-3 py-2 flex items-center gap-2 flex-shrink-0 z-20">
+        <button
+          type="button"
+          onClick={() => setMobilePosTab('catalog')}
+          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            mobilePosTab === 'catalog'
+              ? 'bg-amber-500 text-zinc-950 shadow-sm'
+              : 'bg-[#0c0e12] text-zinc-400 border border-zinc-800 hover:text-zinc-200'
+          }`}
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+          </svg>
+          <span>Catálogo</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobilePosTab('ticket')}
+          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            mobilePosTab === 'ticket'
+              ? 'bg-amber-500 text-zinc-950 shadow-sm'
+              : 'bg-[#0c0e12] text-zinc-400 border border-zinc-800 hover:text-zinc-200'
+          }`}
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+          </svg>
+          <span>Ticket</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-md font-mono tabular-nums text-[10px] font-black ${
+              mobilePosTab === 'ticket'
+                ? 'bg-zinc-950/20 text-zinc-950'
+                : totalQuantity > 0
+                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                : 'bg-zinc-800 text-zinc-400'
+            }`}
+          >
+            {totalQuantity}
+          </span>
+        </button>
+      </div>
+
       {/* ========================================================================= */}
       {/* 2. CUERPO PRINCIPAL DIVIDIDO EN 2 PANELES: TICKET (IZQ) Y CATÁLOGO (DER) */}
       {/* ========================================================================= */}
-      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         {/* ======================================================================= */}
         {/* PANEL IZQUIERDO: TICKET / MOSTRADOR DE COBRO                            */}
         {/* ======================================================================= */}
-        <div className="w-full lg:w-[50%] xl:w-[48%] 2xl:w-[46%] bg-[#12151c] border-r border-zinc-800/80 flex flex-col justify-between overflow-hidden">
+        <div
+          className={`${
+            mobilePosTab === 'ticket' ? 'flex' : 'hidden'
+          } lg:flex flex-1 lg:flex-none min-h-0 w-full lg:w-[50%] xl:w-[48%] 2xl:w-[46%] bg-[#12151c] lg:border-r border-zinc-800/80 flex-col justify-between overflow-hidden`}
+        >
           {/* Fila 1: Selector de Cliente y Recibo No en Edición */}
           <div className="p-3.5 border-b border-zinc-800/80 bg-[#0c0e12]/60 space-y-2.5 relative z-30">
             {editingSaleId && (
@@ -2564,7 +2668,7 @@ function POSView() {
           </div>
 
           {/* Tabla de Productos en Ticket (Respuesta instantánea en filas y contadores) */}
-          <div className="flex-1 overflow-y-auto p-3">
+          <div className="flex-1 overflow-auto p-3">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="text-zinc-400 border-b border-zinc-800/80 text-[11px] uppercase tracking-wider font-bold">
@@ -2685,9 +2789,13 @@ function POSView() {
         {/* ======================================================================= */}
         {/* PANEL DERECHO: CATÁLOGO TÁCTIL Y GALERÍA DE PRODUCTOS                   */}
         {/* ======================================================================= */}
-        <div className="flex-1 bg-[#0c0e12] flex flex-col justify-between overflow-hidden">
+        <div
+          className={`${
+            mobilePosTab === 'catalog' ? 'flex' : 'hidden'
+          } lg:flex flex-1 min-h-0 bg-[#0c0e12] flex-col justify-between overflow-hidden`}
+        >
           {/* Botones de Categorías y Marcas Superiores */}
-          <div className="p-3 border-b border-zinc-800/80 flex items-center justify-between gap-3 bg-[#12151c]/60 flex-shrink-0">
+          <div className="p-2.5 sm:p-3 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 sm:gap-3 bg-[#12151c]/60 flex-shrink-0">
             <div className="flex items-center gap-2 flex-1">
               {/* Botón Filtro de Categoría */}
               <button
@@ -2733,7 +2841,7 @@ function POSView() {
             </div>
 
             {/* Buscador de Grid (Instantáneo sin transiciones lentas) */}
-            <div className="relative w-48 sm:w-64">
+            <div className="relative w-full sm:w-64">
               <input
                 type="text"
                 placeholder="Filtrar catálogo rápido..."
@@ -2829,79 +2937,87 @@ function POSView() {
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. BARRA INFERIOR DE COBRO RÁPIDO POS                                     */}
+      {/* 3. BARRA INFERIOR DE COBRO RÁPIDO POS (Sticky en móvil, fija en desktop)  */}
       {/* ========================================================================= */}
-      <footer className="bg-[#12151c] border-t border-zinc-800/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 flex-shrink-0 z-20">
-        {/* Acciones Rápidas Izquierda */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <button
-            onClick={handleQuotationClick}
-            className="btn-press flex items-center gap-2 px-3.5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-amber-400 rounded-xl font-bold border border-zinc-800 transition-colors"
-            title="Guardar como proforma/cotización sin descontar inventario"
-          >
-            <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <span>Guardar Cotización</span>
-          </button>
-        </div>
+      <footer className="bg-[#12151c] border-t border-zinc-800/90 px-3 sm:px-4 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 lg:gap-3 flex-shrink-0 z-30 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] lg:shadow-none">
+        {/* Fila principal en móvil / Centro en escritorio: Total + Cobrar + Cancelar */}
+        <div className="flex items-center gap-2 sm:gap-3 w-full lg:w-auto lg:order-2">
+          {/* Gran Total Visual */}
+          <div className="bg-[#0c0e12] px-3 sm:px-5 py-1.5 rounded-xl border border-zinc-800 text-left lg:text-right shrink-0 lg:min-w-[165px] lg:order-3">
+            <span className="text-[9px] sm:text-[10px] uppercase font-bold text-zinc-500 block tracking-wider leading-tight">
+              Total a Pagar
+            </span>
+            <span className="text-base sm:text-xl font-black text-amber-400 font-mono tabular-nums tracking-tight leading-tight">
+              Bs. {finalTotal.toFixed(2)}
+            </span>
+          </div>
 
-        {/* Botones de Cobro y Total Destacado */}
-        <div className="flex items-center gap-3">
-          {/* Botón Efectivo (Sin animate-pulse fatigante; respuesta táctil firme) */}
+          {/* Botón Cobrar */}
           <button
             onClick={handleCashClick}
-            className="btn-press flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-extrabold text-sm shadow-sm transition-colors cursor-pointer"
-            title="Registrar venta y abrir emisión de factura"
+            className="btn-press flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-extrabold text-sm shadow-sm transition-colors cursor-pointer lg:order-1"
+            title="Registrar venta y abrir emisión de comprobante"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
             <span>Cobrar</span>
           </button>
 
+          {/* Botón Cancelar */}
           <button
             onClick={clearCart}
-            className="btn-press px-4 py-2.5 bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/30 rounded-xl font-bold text-xs transition-colors"
+            className="btn-press px-3 sm:px-4 py-2.5 bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/30 rounded-xl font-bold text-xs transition-colors shrink-0 lg:order-2 cursor-pointer"
           >
             Cancelar
           </button>
-
-          {/* Gran Total Visual */}
-          <div className="bg-[#0c0e12] px-5 py-1.5 rounded-xl border border-zinc-800 text-right min-w-[165px]">
-            <span className="text-[10px] uppercase font-bold text-zinc-500 block tracking-wider">Total a Pagar</span>
-            <span className="text-xl font-black text-amber-400 font-mono tabular-nums tracking-tight">
-              Bs. {finalTotal.toFixed(2)}
-            </span>
-          </div>
         </div>
 
-        {/* Acciones Derecha */}
-        <div className="flex items-center gap-2 text-xs">
-          <button
-            onClick={handleOpenRecentSales}
-            className="btn-press px-3.5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 rounded-xl font-bold transition-colors flex items-center gap-1.5"
-          >
-            <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>Historial</span>
-          </button>
+        {/* Acciones Secundarias: Cotización, Historial y Pedidos Online */}
+        <div className="grid grid-cols-3 lg:contents gap-1.5 text-[11px] sm:text-xs">
+          {/* Izquierda en escritorio: Guardar Cotización */}
+          <div className="lg:order-1 flex">
+            <button
+              onClick={handleQuotationClick}
+              className="btn-press w-full lg:w-auto flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-3.5 py-2 lg:py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-amber-400 rounded-xl font-bold border border-zinc-800 transition-colors cursor-pointer"
+              title="Guardar como proforma/cotización sin descontar inventario"
+            >
+              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <span className="hidden sm:inline">Guardar Cotización</span>
+              <span className="sm:hidden truncate">Cotizar</span>
+            </button>
+          </div>
 
-          <Link
-            to="/pedidos-online"
-            className="btn-press px-3.5 py-2.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold rounded-xl transition-colors flex items-center gap-2 relative"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-            </svg>
-            <span>Pedidos Online</span>
-            {pendingOnlineOrdersCount > 0 && (
-              <span className="px-1.5 py-0.5 bg-rose-600 text-white text-[10px] font-mono font-black rounded-full border border-rose-400/50 tabular-nums shadow-sm">
-                {pendingOnlineOrdersCount}
-              </span>
-            )}
-          </Link>
+          {/* Derecha en escritorio: Historial + Pedidos Online */}
+          <div className="contents lg:flex lg:items-center lg:gap-2 lg:order-3">
+            <button
+              onClick={handleOpenRecentSales}
+              className="btn-press w-full lg:w-auto px-2 sm:px-3.5 py-2 lg:py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 rounded-xl font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span className="truncate">Historial</span>
+            </button>
+
+            <Link
+              to="/pedidos-online"
+              className="btn-press w-full lg:w-auto px-2 sm:px-3.5 py-2 lg:py-2.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold rounded-xl transition-colors flex items-center justify-center gap-1.5 sm:gap-2 relative"
+            >
+              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+              </svg>
+              <span className="hidden sm:inline">Pedidos Online</span>
+              <span className="sm:hidden truncate">Pedidos</span>
+              {pendingOnlineOrdersCount > 0 && (
+                <span className="px-1.5 py-0.5 bg-rose-600 text-white text-[10px] font-mono font-black rounded-full border border-rose-400/50 tabular-nums shadow-sm">
+                  {pendingOnlineOrdersCount}
+                </span>
+              )}
+            </Link>
+          </div>
         </div>
       </footer>
 
@@ -2957,7 +3073,7 @@ function POSView() {
                     onChange={() => handleCustomerTypeChange('SIN_NOMBRE')}
                     className="accent-amber-500 w-4 h-4 cursor-pointer"
                   />
-                  <span>Sin Nombre <span className="text-[10px] text-zinc-500">(≤ Bs. 10.000)</span></span>
+                  <span>Sin Nombre</span>
                 </label>
               </div>
 
@@ -3536,6 +3652,48 @@ function POSView() {
         </div>
       )}
 
+      {/* Modal de Confirmación de Anulación de Nota de Venta (Estilo C&C) */}
+      {saleToAnnul && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-[#12151c] border border-zinc-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center animate-modal-in">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              </svg>
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-zinc-100">
+                ¿Anular Nota de Venta <span className="font-mono tabular-nums text-amber-400">#{saleToAnnul.ventaId}</span>?
+              </h3>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Importe: <strong className="text-zinc-100 font-mono tabular-nums">Bs. {parseFloat(saleToAnnul.sale?.total || 0).toFixed(2)}</strong>.
+                <br />
+                Las unidades vendidas se restituirán automáticamente al inventario y quedará registrado en el Kardex.
+              </p>
+            </div>
+
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isAnnullingSale}
+                onClick={() => setSaleToAnnul(null)}
+                className="btn-press w-1/2 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isAnnullingSale}
+                onClick={handleConfirmAnnulSale}
+                className="btn-press w-1/2 py-2.5 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isAnnullingSale ? 'Anulando...' : 'Sí, anular'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ========================================================================= */}
       {/* 6.8 MODAL: DETALLES DE PRODUCTO, PRECIO UNITARIO Y OBSERVACIONES          */}
       {/* ========================================================================= */}
@@ -3874,7 +4032,7 @@ function POSView() {
                             type="button"
                             onClick={() => handleDeleteRecentSale(s)}
                             className="btn-press px-2 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 font-bold text-[11px] transition-colors"
-                            title="Consultar estado fiscal"
+                            title="Anular nota de venta"
                           >
                             ✕
                           </button>
@@ -4351,8 +4509,8 @@ function POSView() {
             {/* 2. Contenido Scrollable */}
             <div className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1 text-xs text-zinc-300">
               {/* Tabla de Métodos de Pago */}
-              <div className="border border-zinc-800/80 rounded-xl overflow-hidden bg-[#0c0e12]">
-                <table className="w-full text-left border-collapse">
+              <div className="border border-zinc-800/80 rounded-xl overflow-x-auto bg-[#0c0e12]">
+                <table className="w-full min-w-[460px] text-left border-collapse">
                   <thead>
                     <tr className="bg-zinc-900/70 text-zinc-400 font-bold border-b border-zinc-800">
                       <th className="py-2.5 px-4">Concepto en Caja</th>
@@ -4439,8 +4597,8 @@ function POSView() {
                   <span>Desglose de Ítems Despachados en el Turno</span>
                 </h3>
 
-                <div className="border border-zinc-800/80 rounded-xl overflow-hidden max-h-56 overflow-y-auto bg-[#0c0e12]">
-                  <table className="w-full text-left border-collapse text-xs">
+                <div className="border border-zinc-800/80 rounded-xl overflow-x-auto max-h-56 overflow-y-auto bg-[#0c0e12]">
+                  <table className="w-full min-w-[480px] text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-zinc-900/90 text-zinc-400 font-bold border-b border-zinc-800 sticky top-0">
                         <th className="py-2.5 px-3 w-10 text-center">#</th>

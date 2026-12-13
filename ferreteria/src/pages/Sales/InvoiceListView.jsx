@@ -253,7 +253,7 @@ function InvoiceListView() {
       <Sidebar />
 
       {/* Contenido Principal */}
-      <div className={`flex-1 flex flex-col min-w-0 overflow-y-auto transition-[margin-left] duration-220 ease-out-expo ${isCollapsed ? 'ml-20' : 'ml-64'}`}>
+      <div className={`flex-1 flex flex-col min-w-0 overflow-y-auto transition-[margin-left] duration-220 ease-out-expo ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'}`}>
         <Topbar />
 
         <div className="p-4 sm:p-6 md:p-8 max-w-[1920px] w-full mx-auto space-y-6 flex-1">
@@ -556,38 +556,57 @@ function InvoiceListView() {
 
           {/* 4. Paginación */}
           {totalPages > 1 && (
-            <div className="flex justify-center items-center gap-2 pt-4">
+            <div className="flex flex-wrap justify-center items-center gap-1.5 pt-4">
               <button
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1.5 rounded-lg bg-[#12151c] border border-zinc-800 text-xs font-bold text-zinc-300 disabled:opacity-40 hover:border-amber-500/50 transition-colors duration-150 btn-press cursor-pointer disabled:cursor-not-allowed"
+                className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#12151c] border border-zinc-800 text-xs font-bold text-zinc-300 disabled:opacity-40 hover:border-amber-500/50 transition-colors duration-150 btn-press cursor-pointer disabled:cursor-not-allowed"
               >
-                ‹ Anterior
+                <span className="hidden sm:inline">‹ Anterior</span>
+                <span className="sm:hidden">‹</span>
               </button>
 
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  onClick={() => setCurrentPage(page)}
-                  className={`w-8 h-8 rounded-lg text-xs font-mono tabular-nums font-bold transition-colors duration-150 btn-press cursor-pointer ${
-                    currentPage === page
-                      ? 'bg-amber-500 text-zinc-950'
-                      : 'bg-[#12151c] text-zinc-400 border border-zinc-800 hover:text-zinc-100'
-                  }`}
-                >
-                  {page}
-                </button>
-              ))}
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
+                const shouldShow =
+                  totalPages <= 7 ||
+                  page === 1 ||
+                  page === totalPages ||
+                  (page >= currentPage - 1 && page <= currentPage + 1);
+                if (!shouldShow) {
+                  if (page === 2 || page === totalPages - 1) {
+                    return (
+                      <span key={`inv-ell-${page}`} className="px-1 text-zinc-500 font-mono text-xs select-none">
+                        …
+                      </span>
+                    );
+                  }
+                  return null;
+                }
+                return (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => setCurrentPage(page)}
+                    className={`min-w-[30px] h-8 px-2 rounded-lg text-xs font-mono tabular-nums font-bold transition-colors duration-150 btn-press cursor-pointer ${
+                      currentPage === page
+                        ? 'bg-amber-500 text-zinc-950'
+                        : 'bg-[#12151c] text-zinc-400 border border-zinc-800 hover:text-zinc-100'
+                    }`}
+                  >
+                    {page}
+                  </button>
+                );
+              })}
 
               <button
                 type="button"
                 disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1.5 rounded-lg bg-[#12151c] border border-zinc-800 text-xs font-bold text-zinc-300 disabled:opacity-40 hover:border-amber-500/50 transition-colors duration-150 btn-press cursor-pointer disabled:cursor-not-allowed"
+                className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#12151c] border border-zinc-800 text-xs font-bold text-zinc-300 disabled:opacity-40 hover:border-amber-500/50 transition-colors duration-150 btn-press cursor-pointer disabled:cursor-not-allowed"
               >
-                Siguiente ›
+                <span className="hidden sm:inline">Siguiente ›</span>
+                <span className="sm:hidden">›</span>
               </button>
             </div>
           )}
@@ -654,8 +673,8 @@ function InvoiceListView() {
               <h4 className="text-xs font-bold text-zinc-300 mb-2 uppercase tracking-wide">
                 Detalle de Productos Facturados (<span className="font-mono tabular-nums">{selectedInvoice.itemsCount}</span>)
               </h4>
-              <div className="border border-zinc-800/80 rounded-xl overflow-hidden">
-                <table className="w-full text-left text-xs border-collapse">
+              <div className="border border-zinc-800/80 rounded-xl overflow-x-auto">
+                <table className="w-full min-w-[480px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-[#0c0e12] text-zinc-400 border-b border-zinc-800/80 font-extrabold uppercase text-[10px]">
                       <th className="py-2.5 px-3">Código</th>

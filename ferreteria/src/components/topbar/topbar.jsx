@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { getInventorySummary, getExpiringLots, getCriticalStock } from '../../services/api';
+import { useSidebar } from '../../context/SidebarContext';
 
 function Topbar() {
   const navigate = useNavigate();
+  const { openMobileSidebar } = useSidebar();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [activeNotifTab, setActiveNotifTab] = useState('ALL'); // 'ALL' | 'EXPIRING' | 'STOCK'
@@ -158,21 +160,32 @@ function Topbar() {
   };
 
   return (
-    <header className="h-16 border-b border-zinc-800/90 px-6 sm:px-8 flex justify-between items-center bg-[#0c0e12]/90 backdrop-blur-md sticky top-0 z-30">
-      {/* Lado Izquierdo: Info de Sucursal */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#12151c] border border-zinc-800/90 text-xs">
+    <header className="h-16 border-b border-zinc-800/90 px-3 sm:px-6 lg:px-8 flex justify-between items-center gap-2 bg-[#0c0e12]/90 backdrop-blur-md sticky top-0 z-30">
+      {/* Lado Izquierdo: Botón Menú Móvil + Info de Sucursal */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={openMobileSidebar}
+          aria-label="Abrir menú de navegación"
+          className="lg:hidden w-9 h-9 rounded-xl bg-[#12151c] hover:bg-zinc-800 border border-zinc-800/90 text-zinc-300 hover:text-zinc-100 flex items-center justify-center shrink-0 btn-press cursor-pointer"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+
+        <div className="flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#12151c] border border-zinc-800/90 text-xs min-w-0">
           <div className="w-6 h-6 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
             </svg>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-zinc-100 tracking-tight">Sucursal Central</span>
-            <span className="text-zinc-600 font-medium">/</span>
+          <div className="flex items-center gap-2 truncate">
+            <span className="font-bold text-zinc-100 tracking-tight truncate">Sucursal Central</span>
+            <span className="text-zinc-600 font-medium hidden sm:inline">/</span>
             <span className="text-zinc-400 font-medium hidden sm:inline text-[11.5px]">C&C Casa y Construcción</span>
           </div>
-          <span className="hidden md:inline-flex text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60 ml-0.5">
+          <span className="hidden md:inline-flex text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60 ml-0.5 shrink-0">
             Cochabamba
           </span>
         </div>
@@ -219,7 +232,7 @@ function Topbar() {
 
           {/* Menú Desplegable de Notificaciones */}
           {isNotifOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-[#12151c] border border-zinc-800 rounded-2xl shadow-2xl shadow-black/70 overflow-hidden z-50 origin-top-right animate-popover-in divide-y divide-zinc-800/90">
+            <div className="fixed sm:absolute right-3 sm:right-0 top-16 sm:top-auto sm:mt-2 w-[calc(100vw-1.5rem)] sm:w-96 bg-[#12151c] border border-zinc-800 rounded-2xl shadow-2xl shadow-black/70 overflow-hidden z-50 origin-top-right animate-popover-in divide-y divide-zinc-800/90">
               {/* Encabezado */}
               <div className="p-3.5 bg-[#0c0e12] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">

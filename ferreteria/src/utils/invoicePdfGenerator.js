@@ -152,6 +152,11 @@ export async function generateInvoicePdf(receiptData, options = { openInTab: tru
 
   // 3. DATOS DEL CLIENTE Y FECHA
   const metaY = 56;
+  const rightMetaX = margin + 112;
+  const rightMetaValX = rightMetaX + 20;
+  const razonSocialStartX = margin + 33;
+  const maxRazonWidth = rightMetaX - razonSocialStartX - 4;
+
   doc.setFontSize(8);
   doc.setFont('helvetica', 'bold');
   doc.text('Fecha:', margin, metaY);
@@ -159,19 +164,22 @@ export async function generateInvoicePdf(receiptData, options = { openInTab: tru
   doc.text(fechaStr, margin + 12, metaY);
 
   doc.setFont('helvetica', 'bold');
-  doc.text('NIT/CI/CEX:', margin + 95, metaY);
+  doc.text('NIT/CI/CEX:', rightMetaX, metaY);
   doc.setFont('helvetica', 'normal');
-  doc.text(nitCliente, margin + 115, metaY);
+  doc.text(String(nitCliente), rightMetaValX, metaY);
 
   doc.setFont('helvetica', 'bold');
   doc.text('Nombre/Razón Social:', margin, metaY + 4.5);
   doc.setFont('helvetica', 'normal');
-  doc.text(razonSocial, margin + 33, metaY + 4.5);
+  const splitRazon = doc.splitTextToSize(razonSocial, maxRazonWidth);
+  doc.text(splitRazon, razonSocialStartX, metaY + 4.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.text('Cod. Cliente:', margin + 95, metaY + 4.5);
+  doc.text('Cod. Cliente:', rightMetaX, metaY + 4.5);
   doc.setFont('helvetica', 'normal');
-  doc.text(nitCliente, margin + 115, metaY + 4.5);
+  doc.text(String(nitCliente), rightMetaValX, metaY + 4.5);
+
+  const tableStartY = metaY + 4.5 + Math.max(1, splitRazon.length) * 3.8 + 2.5;
 
   // 4. TABLA DE DETALLES DE PRODUCTOS
   const rawItems = receiptData.detalles || receiptData.items || receiptData.productos || [];
@@ -188,7 +196,7 @@ export async function generateInvoicePdf(receiptData, options = { openInTab: tru
   });
 
   autoTable(doc, {
-    startY: metaY + 8,
+    startY: tableStartY,
     margin: { left: margin, right: margin },
     head: [['CODIGO PRODUCTO/SERVICIO', 'CANTIDAD', 'UNIDAD MEDIDA', 'DESCRIPCION', 'PRECIO UNITARIO', 'DESCUENTO', 'SUBTOTAL']],
     body: tableData,
@@ -226,13 +234,14 @@ export async function generateInvoicePdf(receiptData, options = { openInTab: tru
   const finalY = doc.lastAutoTable.finalY + 3;
 
   // 5. RESUMEN DE TOTALES Y LITERAL
-  // Literal a la izquierda
+  const totalsTableX = pageWidth - margin - 65;
+  // Literal a la izquierda (con ajuste de línea para no invadir la tabla de totales)
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.text(`Son: ${literalAmount}`, margin, finalY + 4);
+  const splitLiteralText = doc.splitTextToSize(`Son: ${literalAmount}`, totalsTableX - margin - 4);
+  doc.text(splitLiteralText, margin, finalY + 4);
 
   // Tabla de Totales a la derecha
-  const totalsTableX = pageWidth - margin - 65;
   const totals = [
     ['SUBTOTAL (Bs.)', subtotal.toFixed(2)],
     ['DESCUENTO (Bs.)', discount.toFixed(2)],
@@ -403,7 +412,7 @@ export async function generateInvoiceTicketPdf(receiptData, options = { openInTa
     doc.setTextColor(0, 0, 0);
     y += 3.5;
   } else {
-    doc.text(isInvoice ? `COMPROBANTE NRO: ${invoiceNum}` : `NOTA DE VENTA NRO: ${invoiceNum}`, margin, y);
+    doc.text(isInvoice ? `COMPROBANTE NRO: ${invoiceNum}` : `NOTA DE ENTREGA NRO: ${invoiceNum}`, margin, y);
     y += 3.5;
   }
 
@@ -423,7 +432,7 @@ export async function generateInvoiceTicketPdf(receiptData, options = { openInTa
   doc.setFont('helvetica', 'normal');
   const splitClient = doc.splitTextToSize(razonSocial, contentWidth - 18);
   doc.text(splitClient, margin + 18, y);
-  y += splitClient.length * 2.8 + 0.5;
+  y += splitClient.length * 3.1 + 0.8;
 
   doc.setFont('helvetica', 'bold');
   doc.text('NIT / CI:', margin, y);
@@ -525,7 +534,7 @@ export async function generateInvoiceTicketPdf(receiptData, options = { openInTa
     doc.setFont('helvetica', 'bold');
     doc.text('¡Gracias por su preferencia!', pageWidth / 2, y, { align: 'center' });
   } else {
-    const qrString = `FERRETERIA CASA Y CONSTRUCCION | COMPROBANTE NRO: ${invoiceNum} | TOTAL: Bs. ${total.toFixed(2)}`;
+    const qrString = `FERRETERIA CASA Y CONSTRUCCION | ${isInvoice ? 'COMPROBANTE' : 'NOTA DE ENTREGA'} NRO: ${invoiceNum} | TOTAL: Bs. ${total.toFixed(2)}`;
     try {
       const qrDataUrl = await QRCode.toDataURL(qrString, { width: 90, margin: 0 });
       doc.addImage(qrDataUrl, 'PNG', (pageWidth - 22) / 2, y, 22, 22);
@@ -537,7 +546,9 @@ export async function generateInvoiceTicketPdf(receiptData, options = { openInTa
     // Leyenda comercial interna
     doc.setFontSize(5);
     doc.setTextColor(50, 50, 50);
-    const leg1 = 'COMPROBANTE DE CONTROL COMERCIAL INTERNO — NO VÁLIDO PARA CRÉDITO FISCAL';
+    const leg1 = isInvoice
+      ? 'COMPROBANTE DE CONTROL COMERCIAL INTERNO — NO VÁLIDO PARA CRÉDITO FISCAL'
+      : 'NOTA DE ENTREGA — CONTROL COMERCIAL INTERNO';
     const splitLeg = doc.splitTextToSize(leg1, contentWidth);
     doc.text(splitLeg, pageWidth / 2, y, { align: 'center' });
     y += splitLeg.length * 2.2 + 1;
@@ -549,7 +560,7 @@ export async function generateInvoiceTicketPdf(receiptData, options = { openInTa
 
   const fileName = isPreOrder
     ? `Reserva_Pedido_${receiptData.id || invoiceNum}.pdf`
-    : `${isInvoice ? 'Comprobante_Venta' : 'Nota_Venta'}_80mm_Nro_${invoiceNum}.pdf`;
+    : `${isInvoice ? 'Comprobante_Venta' : 'Nota_Entrega'}_80mm_Nro_${invoiceNum}.pdf`;
 
   if (options.download) {
     doc.save(fileName);
@@ -653,9 +664,10 @@ export function generateCashClosePdf(data) {
   doc.setFontSize(8.5);
   doc.text('Observaciones de cierre:', margin, endY);
   doc.setFont('helvetica', 'normal');
-  doc.text(data.observaciones || 'Cierre de turno normal sin novedades.', margin, endY + 5);
+  const splitObs = doc.splitTextToSize(data.observaciones || 'Cierre de turno normal sin novedades.', pageWidth - margin * 2);
+  doc.text(splitObs, margin, endY + 5);
 
-  const signY = endY + 32;
+  const signY = endY + 5 + Math.max(1, splitObs.length) * 4.5 + 24;
   doc.setDrawColor(120, 120, 120);
   doc.line(margin, signY, margin + 65, signY);
   doc.line(pageWidth - margin - 65, signY, pageWidth - margin, signY);

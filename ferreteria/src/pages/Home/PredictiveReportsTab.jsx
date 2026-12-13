@@ -461,10 +461,10 @@ function PredictiveReportsTab() {
     const todayX = todayIdx >= 0 ? getX(todayIdx) : (lastHistoricPoint?.x || null);
 
     return (
-      <div className="w-full overflow-x-auto relative">
+      <div className="w-full overflow-x-auto pb-2 relative custom-scrollbar">
         <svg
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          className="w-full h-80 text-zinc-400 select-none"
+          className="w-full min-w-[700px] sm:min-w-0 h-64 sm:h-80 text-zinc-400 select-none"
           onMouseLeave={() => setHoveredPoint(null)}
         >
           <defs>
@@ -516,8 +516,8 @@ function PredictiveReportsTab() {
                 strokeOpacity="0.85"
                 strokeWidth="1.5"
               />
-              <rect x={padLeft + 4} y={avgY - 12} width={108} height={18} rx="4" fill="#0c0e12" stroke="#3f3f46" strokeWidth="1" />
-              <text x={padLeft + 10} y={avgY} fontSize="10" fill="#d4d4d8" fontWeight="bold" dominantBaseline="middle" className="font-mono tabular-nums">
+              <rect x={svgWidth - padRight - 114} y={avgY + 6} width={110} height={18} rx="4" fill="#0c0e12" stroke="#3f3f46" strokeWidth="1" />
+              <text x={svgWidth - padRight - 59} y={avgY + 15} textAnchor="middle" fontSize="10" fill="#d4d4d8" fontWeight="bold" dominantBaseline="middle" className="font-mono tabular-nums">
                 Prom: {Math.round(avgVal)} un/día
               </text>
             </g>
@@ -1295,7 +1295,7 @@ function PredictiveReportsTab() {
 
         {/* Tabla */}
         <div className="overflow-x-auto rounded-xl border border-zinc-800/90 bg-[#0c0e12]">
-          <table className="w-full text-left text-xs text-zinc-300">
+          <table className="w-full min-w-[820px] text-left text-xs text-zinc-300">
             <thead className="bg-zinc-900/80 text-zinc-400 text-[11px] font-semibold border-b border-zinc-800">
               <tr>
                 <th className="py-3 px-4">Producto</th>
@@ -1446,13 +1446,13 @@ function PredictiveReportsTab() {
           </div>
 
           {totalPages > 1 && (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
               {/* Botón Primera Página */}
               <button
                 type="button"
                 onClick={() => setCurrentPage(1)}
                 disabled={validCurrentPage === 1}
-                className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer font-bold text-xs"
+                className="hidden sm:inline-flex px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer font-bold text-xs"
                 title="Primera página"
               >
                 «
@@ -1463,9 +1463,10 @@ function PredictiveReportsTab() {
                 type="button"
                 onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
                 disabled={validCurrentPage === 1}
-                className="px-3 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer text-xs font-semibold"
+                className="px-2.5 sm:px-3 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer text-xs font-semibold"
               >
-                Anterior
+                <span className="hidden sm:inline">Anterior</span>
+                <span className="sm:hidden">‹</span>
               </button>
 
               {/* Botones numéricos de página */}
@@ -1491,7 +1492,7 @@ function PredictiveReportsTab() {
                     key={page}
                     type="button"
                     onClick={() => setCurrentPage(page)}
-                    className={`px-3 py-1.5 rounded-lg font-mono tabular-nums text-xs font-bold transition-colors duration-160 ease-out-expo btn-press cursor-pointer ${
+                    className={`min-w-[28px] px-2 sm:px-3 py-1.5 rounded-lg font-mono tabular-nums text-xs font-bold transition-colors duration-160 ease-out-expo btn-press cursor-pointer ${
                       validCurrentPage === page
                         ? 'bg-amber-500 text-zinc-950 font-bold shadow-sm'
                         : 'bg-[#0c0e12] border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
@@ -1507,9 +1508,10 @@ function PredictiveReportsTab() {
                 type="button"
                 onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
                 disabled={validCurrentPage === totalPages}
-                className="px-3 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer text-xs font-semibold"
+                className="px-2.5 sm:px-3 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer text-xs font-semibold"
               >
-                Siguiente
+                <span className="hidden sm:inline">Siguiente</span>
+                <span className="sm:hidden">›</span>
               </button>
 
               {/* Botón Última Página */}
@@ -1517,7 +1519,7 @@ function PredictiveReportsTab() {
                 type="button"
                 onClick={() => setCurrentPage(totalPages)}
                 disabled={validCurrentPage === totalPages}
-                className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer font-bold text-xs"
+                className="hidden sm:inline-flex px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-300 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press cursor-pointer font-bold text-xs"
                 title="Última página"
               >
                 »

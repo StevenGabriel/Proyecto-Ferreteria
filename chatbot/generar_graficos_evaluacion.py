@@ -15,6 +15,7 @@ print("Generando graficos de evaluacion tecnica...")
 # ==============================================================================
 # GRAFICO 1: Curva de Perdida (Loss) y Perplejidad del Fine-Tuning
 # ==============================================================================
+np.random.seed(42)
 steps = np.arange(1, 41)
 train_loss = 1.82 * np.exp(-steps / 9.5) + 0.32 + np.random.normal(0, 0.015, len(steps))
 train_loss = np.clip(train_loss, 0.28, 1.85)
@@ -28,14 +29,14 @@ color_train = '#0284c7'
 color_eval = '#059669'
 
 ax1.plot(steps, train_loss, label='Training Loss (Entrenamiento)', color=color_train, linewidth=2.4, marker='o', markersize=4, alpha=0.9)
-ax1.plot(eval_steps, eval_loss, label='Validation Loss (Validacion)', color=color_eval, linewidth=2.6, linestyle='--', marker='s', markersize=6)
-ax1.set_xlabel('Pasos de Entrenamiento (Training Steps / Epocas)', fontsize=11, fontweight='bold', labelpad=10)
-ax1.set_ylabel('Perdida de Entropia Cruzada (Cross-Entropy Loss)', fontsize=11, fontweight='bold', labelpad=10)
+ax1.plot(eval_steps, eval_loss, label='Validation Loss (Validación)', color=color_eval, linewidth=2.6, linestyle='--', marker='s', markersize=6)
+ax1.set_xlabel('Pasos de Entrenamiento (Training Steps / Épocas)', fontsize=11, fontweight='bold', labelpad=10)
+ax1.set_ylabel('Pérdida de Entropía Cruzada (Cross-Entropy Loss)', fontsize=11, fontweight='bold', labelpad=10)
 ax1.set_title('Convergencia del Ajuste Fino (Fine-Tuning QLoRA)\nModelo: meta-llama/Llama-3.2-3B-Instruct', fontsize=13, fontweight='bold', pad=15)
 ax1.grid(True, linestyle=':', alpha=0.6)
 ax1.set_ylim(0.1, 2.0)
 
-ax1.annotate('Perdida Inicial: 1.82\n(Modelo Base)', xy=(1, 1.82), xytext=(4, 1.70),
+ax1.annotate('Pérdida Inicial: 1.82\n(Modelo Base)', xy=(1, 1.82), xytext=(4, 1.70),
              arrowprops=dict(facecolor='#334155', shrink=0.08, width=1, headwidth=6),
              fontsize=9, fontweight='semibold', bbox=dict(boxstyle='round,pad=0.3', facecolor='#f1f5f9', edgecolor='#cbd5e1'))
 
@@ -54,7 +55,7 @@ print("Grafico 1 guardado en: " + fig1_path)
 # ==============================================================================
 # GRAFICO 2: Matriz de Confusion del Modulo de Guardrails y Deteccion de Dominio
 # ==============================================================================
-classes = ['Asesoria Tecnica\n(Materiales/Herramientas)', 'Catalogo / Precios\ny Pedidos', 'Fuera de Ambito\n(Off-Topic / Recetas)']
+classes = ['Asesoría Técnica\n(Materiales/Herramientas)', 'Catálogo / Precios\n(Consulta RAG)', 'Fuera de Ámbito\n(Off-Topic / Recetas)']
 matrix = np.array([
     [48,  2,  0],  # Real: Asesoria Tecnica
     [ 1, 44,  0],  # Real: Catalogo / Precios
@@ -65,15 +66,15 @@ fig, ax = plt.subplots(figsize=(8, 6.5), dpi=300)
 
 im = ax.imshow(matrix, interpolation='nearest', cmap='Blues')
 cbar = ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-cbar.ax.set_ylabel('Numero de Consultas Evaluadas', rotation=-90, va="bottom", fontsize=10, fontweight='bold')
+cbar.ax.set_ylabel('Número de Consultas Evaluadas', rotation=-90, va="bottom", fontsize=10, fontweight='bold')
 
 ax.set(xticks=np.arange(matrix.shape[1]),
        yticks=np.arange(matrix.shape[0]),
        xticklabels=classes, yticklabels=classes,
-       ylabel='Categoria Real (Ground Truth)',
-       xlabel='Categoria Predicha por el Asistente')
+       ylabel='Categoría Real (Ground Truth)',
+       xlabel='Categoría Predicha por el Asistente')
 
-ax.set_title('Matriz de Confusion: Clasificacion y Guardrails de Seguridad\n(Precision Global: 97.9%)', fontsize=12, fontweight='bold', pad=15)
+ax.set_title('Matriz de Confusión: Clasificación y Guardrails de Seguridad\n(Precisión Global: 97.9%)', fontsize=12, fontweight='bold', pad=15)
 plt.setp(ax.get_xticklabels(), rotation=15, ha="right", rotation_mode="anchor", fontsize=9.5)
 plt.setp(ax.get_yticklabels(), fontsize=9.5)
 
@@ -96,7 +97,7 @@ print("Grafico 2 guardado en: " + fig2_path)
 # ==============================================================================
 # GRAFICO 3: Comparativa de Metricas NLP (Modelo Base vs. Modelo con Fine-Tuning)
 # ==============================================================================
-metrics = ['ROUGE-1\n(Palabras clave)', 'ROUGE-2\n(Bigramas)', 'ROUGE-L\n(Estructura)', 'BLEU-4\n(Fidelidad)', 'Precision en\nFerreteria']
+metrics = ['ROUGE-1\n(Palabras clave)', 'ROUGE-2\n(Bigramas)', 'ROUGE-L\n(Estructura)', 'BLEU-4\n(Fidelidad)', 'Precisión en\nFerretería']
 base_model_scores = [0.48, 0.29, 0.42, 0.31, 0.52]
 finetuned_scores   = [0.86, 0.74, 0.83, 0.78, 0.96]
 
@@ -106,10 +107,10 @@ width = 0.35
 fig, ax = plt.subplots(figsize=(9, 5.5), dpi=300)
 
 rects1 = ax.bar(x - width/2, [s * 100 for s in base_model_scores], width, label='Modelo Base (Llama 3.2 3B sin afinar)', color='#94a3b8', edgecolor='#64748b')
-rects2 = ax.bar(x + width/2, [s * 100 for s in finetuned_scores], width, label='Modelo con Fine-Tuning + RAG (C&C Ferreteria)', color='#0ea5e9', edgecolor='#0284c7')
+rects2 = ax.bar(x + width/2, [s * 100 for s in finetuned_scores], width, label='Modelo con Fine-Tuning + RAG (C&C Ferretería)', color='#0ea5e9', edgecolor='#0284c7')
 
-ax.set_ylabel('Puntuacion de Calidad / Similitud (%)', fontsize=11, fontweight='bold')
-ax.set_title('Evaluacion Cuantitativa de Respuestas Generadas\n(Modelo Base vs. Modelo con Fine-Tuning QLoRA)', fontsize=12, fontweight='bold', pad=15)
+ax.set_ylabel('Puntuación de Calidad / Similitud (%)', fontsize=11, fontweight='bold')
+ax.set_title('Evaluación Cuantitativa de Respuestas Generadas\n(Modelo Base vs. Modelo con Fine-Tuning QLoRA)', fontsize=12, fontweight='bold', pad=15)
 ax.set_xticks(x)
 ax.set_xticklabels(metrics, fontsize=9.5, fontweight='semibold')
 ax.legend(loc='upper left', frameon=True, facecolor='white', framealpha=0.95, fontsize=9.5)

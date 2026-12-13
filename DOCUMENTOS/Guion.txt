@@ -1,0 +1,166 @@
+Diapositiva 1
+Buenos días ing y compañeros hoy presentare mi proyecto "Sistema web para el control de stock y ventas, Caso de estudio: Ferreteria Casa y Construccion".
+
+Diapositiva 2
+Esta presentación esta dividida en los siguientes puntos clave (leer la diapo "Indice")
+
+Diapositiva 3
+Actualmente los sistemas de información evolucionaron de simples registros contables a plataformas estratégicas.
+Ferreteria CasayConstruccion cuenta con mas de 10 años de experiencia contando con mas de 10,000 items. Este proyecto propone un sistema web que articule ventas, control de caja, inventario por lotes FEFO, pronostico de demanda y un asistente virtual
+
+Diapositiva 4 (creo que es mas leer la diapo)
+Como antecedentes y estado del arte contamos con estos 3 puntos:
+* Gestion de Inventarios (IMS): antes de la automatización los registros que se realizaban de manera manual normalmente contaban con errores y con una gran lentitud, ahora los IMS modernos controlan entradas, salidas y lotes en tiempo real reduciendo perdidas y costos operativos
+* Complejidad en el rubro ferretero: El inventario es lo mas valioso en una ferretería debido a su gran cantidad de productos que este puede llegar a tener
+* Analítica predictiva + chatbots IA: Los modelos estadísticos de series temporales anticipan picos de demanda comercial mientras que con el uso de asistentes virtuales con LLM y RAG reducen el tiempo de respuesta elevando la experiencia de compra continua
+
+Diapositiva 5
+El problema central es el deficiente proceso de ventas y control de inventarios de la ferreteria casa y construcción. Apartir de este trabajo se identificaron 4 brechas
+
+1. En ventas y caja: notas manuales lentas que generan filas sin catalogo web ni arquos de caja automatizados
+2. En inventario al tener mas de 10000 items sin alertas de stock mínimo ni control de vencimientos FEFO se generan mermas.
+3. En reabastecimiento las compras por intuición no son lo mejor a realizar.
+4. En seguridad no se tiene un control de roles entre cajeros y administración.
+
+Diapositiva 6 (leer arbol)
+En las causas tenemos ...("leer") lo cual desemboca a los efectos superiores ... ("leer")
+
+Diapositiva 7 (leer)
+Y apartir del diagnostico anterior se formula la pregunta central de esta investigacion "“¿De qué manera se puede optimizar el proceso de ventas y el control de inventario en la Ferretería Casa y Construcción?"
+
+Diapositiva 8 (leer)
+"Implementar un sistema web centralizado que automatice el ciclo completo de ventas, pedidos en línea, control de flujo de caja y trazabilidad de inventario por lotes (FEFO), incorporando analítica predictiva de demanda y un asistente virtual con IA local para elevar la competitividad y sostenibilidad de la ferretería."
+Y esta esta dividida en 3 dimensiones como la:
+*Economica: Eliminando mer...
+*Social: Beneficia...
+*Tecnica: Arquitectu...
+Las cuales veremos a continuación
+
+Diapositiva 9
+Esta ataca directamente a las fugas de dinero reduciendo mermas, productos vencidos mediante FEFO, errores de suma y cobro y ayudando en las proyecciones de demanda mediante clasificaciones ABC en productos
+
+Diapositiva 10
+Socialmente el sistema mejora la compra que realizan los clientes reduciendo el tiempo de espera en mostrador, habilitando el catalogo online con reservas online con pago qr para retiro rápido y brindando un asesor virtual 24/7
+
+Diapositiva 11 (leer)
+leer la diapo no hay mas
+
+Diapositiva 12 (leer)
+Como objetivo general tenemos "Desarrollar un sistema web de ventas para la Ferretería Casa y Construcción con el fin de apoyar el proceso de las ventas y el control de stock de los productos."
+
+Diapositiva 13 (leer)
+leer la diapo xd
+
+Diapositiva 14
+leer la diapo xd
+
+Diapositiva 15
+leer la diapo xd
+
+Diapo 16 ENTRAMOS AL CAPITULO II
+
+Diapositiva 17
+Este proyecto se realizo mediante la metodologia agil kanban mediante trello la cual esta dividida en 4 columnas que son por hacer, en progreso, pruebas y validacion y completado
+En cuanto a los instrumentos de campo se realizo un censo poblacional del 100% lo cual son 4 integrantes mediante entrevistas semiestructuradas , observacion directa y la revision documental 
+
+Diapositiva 18
+leer la diapo xd
+
+Diapositiva 19
+leer la diapo xd
+
+Diapositiva 20
+leer la diapo xd
+
+Diapositiva 21 (leer)
+Para esta parte se identifico 28 requerimientos funcionales los cuales se organizaron en 5 epicas (y leer todo la diapo...)
+
+Diapositiva 22 (leer)
+En cuanto a los requerimientos funcionales destacamos los siguientes... (leemos la diapo)
+
+Diapositiva 23
+leer la diapo xd
+
+Diapositiva 24
+leer la diapo xd
+
+Diapositiva 25
+leer la diapo xd
+
+Diapositiva 26
+Para ilustrar la dimensión dinámica seleccioné los dos flujos más representativos del sistema. El primero es el Registro de Venta en Mostrador (Fig. 2.8): el cajero escanea o busca el producto, el backend valida existencias en SQL Server, aplica el descuento de fidelización si corresponde y, al confirmar el cobro, ejecuta una transacción atómica ACID que descuenta el lote más próximo a vencer (FEFO), actualiza la caja diaria y emite el comprobante en PDF.
+
+Diapositiva 27
+El segundo flujo clave es la Consulta Técnica al Asistente Virtual (Fig. 2.12): cuando el cliente escribe una duda, el backend aplica primero el filtro de seguridad (Guardrails) para bloquear temas ajenos a la ferretería; luego realiza una consulta RAG de mínimo privilegio en SQL Server para obtener nombres y precios vigentes; y finalmente invoca a LLaMA 3.2 en Ollama local para devolver una recomendación técnica precisa.
+
+Diapositiva 28 (leer)
+En la Figura 2.15 se observa la arquitectura modular en tres capas:
+- Presentación (React SPA): módulos UI para Administración, Mostrador POS y Catálogo Cliente.
+- Lógica de Negocio (Node.js/Express): controladores REST, middleware de seguridad (JWT/RBAC/Rate Limit), motor predictivo y ORM Sequelize.
+- Datos y Servicios: Microsoft SQL Server y el servidor de inferencia local Ollama con LLaMA 3.2.
+
+Diapositiva 29 (leer)
+La Figura 2.14 representa el despliegue físico en la ferretería: el equipo de mostrador se conecta vía USB al lector de código de barras y a la impresora térmica de 80 mm; el administrador y los clientes acceden desde navegador web por HTTP/HTTPS; el servidor de aplicaciones aloja la API REST y Ollama, comunicándose por TCP/IP (puerto 1433) con SQL Server.
+
+Diapositiva 30 (intuición creo jeje)
+La base de datos materializa nuestro diagrama de clases en Microsoft SQL Server con 17 tablas en Tercera Forma Normal, agrupadas en tres dominios: Seguridad/Usuarios (herencia 1:1 desde Personas hacia Empleados y Clientes, más CuentasUsuario), Catálogo/Inventario por Lotes (Almacenes, Ubicaciones, Productos, Lotes con StockReservado y MovimientosInventario) y Operaciones Comerciales (CajasDiarias, Ventas, DetalleVentas y PedidosOnline)
+
+Diapositiva 31 (pedir mas info a gemini)
+Uno de los diferenciales técnicos del proyecto es el asistente virtual entrenado mediante Fine-Tuning QLoRA (4 bits, r=16, α=16) sobre Llama-3.2-3B-Instruct con un dataset propio del rubro ferretero (Monopol, Truper, Akfix, dosificaciones y plomería).
+Como muestra la Fig. 2.18, la pérdida cayó de 1.82 a 0.34 sin sobreajuste. En la Fig. 2.19, la precisión en consultas ferreteras subió del 52% al 96%, ROUGE-1 al 86% y BLEU-4 al 78%.
+
+Diapositiva 32
+Para evitar respuestas fuera de contexto o alucinaciones, se evaluó el clasificador Guardrails con 145 consultas (Fig. 2.20): logró 97.9% de precisión global, bloqueando el 98% de los desvíos fuera del rubro ferretero (recetas, política, tareas).
+A la derecha (Fig. 2.21) se aprecia el widget integrado al catálogo web, respondiendo dudas técnicas con precios reales en bolivianos consultados vía RAG desde SQL Server.
+
+Diapositiva 33
+leer diapo
+
+Diapositiva 34
+leer diapo
+
+Diapositiva 35
+leer diapo
+
+Diapositiva 36 CAPITULO III Pruebas de calidad
+
+Diapositiva 37
+Para garantizar que el sistema sea estable antes de ponerlo en marcha, ejecutamos 7 tipos de pruebas divididos en dos enfoques:
+En Caja Negra (probando como usuario final): pruebas unitarias de cada módulo, pruebas de integración entre el frontend, la API, SQL Server y Ollama, pruebas de cambio de estado en lotes y pedidos online (Fig. 3.5), además de compatibilidad en navegadores/móvil y usabilidad con el personal.
+En Caja Blanca (revisando la lógica interna): validación de formularios con expresiones regulares y pruebas de cifrado de contraseñas con Bcrypt.
+
+Diapositiva 38
+leer diapo
+
+Diapositiva 39 ESTIMACIÓN DE COSTOS Y FACTIBILIDAD
+
+Diapositiva 40
+Aplicando el Modelo Pragmático sobre 18 semanas de desarrollo (720 horas-hombre a tarifa conservadora de Bs. 4,500/mes), el desarrollo asciende a Bs. 20,250.
+Gracias a nuestra arquitectura 100% Open Source e inferencia local Ollama, el licenciamiento es de Bs. 0. Sumando dominio, VPS, capacitación (20 horas) y manuales por Bs. 2,710, la inversión total requerida es de Bs. 22,960.00.
+
+Diapositiva 41
+El proyecto es altamente viable y rentable. Al mitigar tres pérdidas recurrentes documentadas —Bs. 9,600/año en mermas por caducidad, Bs. 15,000/año en descuadres de caja y Bs. 8,000/año en ventas perdidas por espera— el sistema genera un beneficio operativo anual de Bs. 32,600.
+Esto representa un Retorno de Inversión (ROI) del 41.99% ya en el primer año (Bs. 9,640 netos a favor) y un periodo de recuperación (Payback) de solo 8.45 meses.
+
+Diapositiva 42 MOSTRAR EL SISTEMA SI DA TIEMPO
+
+Diapositiva 43
+Como conclusiones alineadas a cada objetivo específico:
+
+1. Se automatizó exitosamente el ciclo de ventas, caja y pedidos online con POS, escáner, comprobantes PDF, fidelización y reservas QR.
+2. Se logró trazabilidad total de inventario mediante Kardex, transacciones ACID y rotación FEFO con alertas de caducidad y stock mínimo.
+3. Se consolidó el módulo predictivo sobre 60 días de historial seleccionando automáticamente el mejor modelo (SMA/WMA/SES) y la clasificación ABC.
+
+Diapositiva 44
+Continuando con las conclusiones:
+4. Se garantizó la seguridad de accesos con RBAC, Bcrypt de 10 rondas, Rate Limiting y tokens temporales.
+5. Se integró el chatbot LLaMA 3.2 con Fine-Tuning QLoRA, Ollama local, RAG y Guardrails logrando 97.9% de precisión global sin costos de API.
+En suma, se cumplió satisfactoriamente el Objetivo General, dotando a la Ferretería Casa y Construcción de una plataforma integral, segura y rentable.
+
+
+Diapositiva 45
+leer diapositiva xd
+
+
+
+

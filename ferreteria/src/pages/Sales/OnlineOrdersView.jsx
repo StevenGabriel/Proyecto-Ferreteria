@@ -363,9 +363,9 @@ function OnlineOrdersView() {
     }
   };
 
-  // Filtrado local adicional para rapidez
+  // Filtrado local adicional para rapidez (cola PENDIENTE en orden FIFO: primero en pedir, primero en atender)
   const filteredOrders = useMemo(() => {
-    return orders.filter(o => {
+    const list = orders.filter(o => {
       const matchStatus = statusFilter === 'TODOS' || o.EstadoPedido === statusFilter;
       const matchSearch = !searchTerm.trim() ||
         o.CodigoPedido?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -374,6 +374,16 @@ function OnlineOrdersView() {
         o.Telefono?.includes(searchTerm);
       return matchStatus && matchSearch;
     });
+
+    if (statusFilter === 'PENDIENTE') {
+      return [...list].sort((a, b) => {
+        const da = new Date(a.FechaPedido || 0).getTime();
+        const db = new Date(b.FechaPedido || 0).getTime();
+        return da !== db ? da - db : (a.PedidoID || 0) - (b.PedidoID || 0);
+      });
+    }
+
+    return list;
   }, [orders, statusFilter, searchTerm]);
 
   // Paginación interactiva
@@ -408,7 +418,7 @@ function OnlineOrdersView() {
       <Sidebar />
 
       {/* Contenedor Principal */}
-      <div className={`flex-1 flex flex-col min-w-0 overflow-hidden transition-[margin-left] duration-220 ease-out-expo ${isCollapsed ? 'ml-20' : 'ml-64'}`}>
+      <div className={`flex-1 flex flex-col min-w-0 overflow-x-hidden transition-[margin-left] duration-220 ease-out-expo ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'}`}>
         <Topbar />
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1600px] w-full mx-auto">
@@ -735,14 +745,9 @@ function OnlineOrdersView() {
                             </svg>
                             <span className="text-zinc-500">Contacto: </span>
                             {order.Telefono ? (
-                              <a
-                                href={`https://wa.me/591${order.Telefono.replace(/\D/g, '')}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-emerald-400 font-mono tabular-nums font-bold hover:underline inline-flex items-center gap-1"
-                              >
-                                <span>{order.Telefono}</span>
-                              </a>
+                              <span className="text-zinc-300 font-mono tabular-nums font-semibold">
+                                {order.Telefono}
+                              </span>
                             ) : (
                               <span className="text-zinc-500">No especificado</span>
                             )}
@@ -845,23 +850,24 @@ function OnlineOrdersView() {
               </div>
 
               {totalPages > 1 && (
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
                   <button
                     onClick={() => setCurrentPage(1)}
                     disabled={validCurrentPage === 1}
                     title="Primera página"
-                    className="px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs cursor-pointer"
+                    className="hidden sm:inline-flex px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs cursor-pointer"
                   >
                     «
                   </button>
                   <button
                     onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                     disabled={validCurrentPage === 1}
-                    className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium cursor-pointer"
+                    className="px-2 sm:px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium cursor-pointer"
                   >
-                    Anterior
+                    <span className="hidden sm:inline">Anterior</span>
+                    <span className="sm:hidden">‹</span>
                   </button>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-center gap-1">
                     {getPaginationNumbers(validCurrentPage, totalPages).map((pageNum, idx) => {
                       if (pageNum === '...') {
                         return <span key={`ellipsis-${idx}`} className="px-1 text-zinc-600 font-mono">…</span>;
@@ -871,7 +877,7 @@ function OnlineOrdersView() {
                         <button
                           key={`page-${pageNum}`}
                           onClick={() => setCurrentPage(pageNum)}
-                          className={`w-7 h-7 flex items-center justify-center font-mono tabular-nums text-xs rounded-lg transition-colors duration-160 ease-out-expo btn-press font-bold cursor-pointer ${
+                          className={`min-w-[28px] h-7 px-1.5 flex items-center justify-center font-mono tabular-nums text-xs rounded-lg transition-colors duration-160 ease-out-expo btn-press font-bold cursor-pointer ${
                             isActive
                               ? 'bg-amber-500 text-zinc-950 shadow-sm shadow-amber-500/20'
                               : 'bg-[#0c0e12] border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
@@ -885,15 +891,16 @@ function OnlineOrdersView() {
                   <button
                     onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                     disabled={validCurrentPage === totalPages}
-                    className="px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium cursor-pointer"
+                    className="px-2 sm:px-2.5 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press text-xs font-medium cursor-pointer"
                   >
-                    Siguiente
+                    <span className="hidden sm:inline">Siguiente</span>
+                    <span className="sm:hidden">›</span>
                   </button>
                   <button
                     onClick={() => setCurrentPage(totalPages)}
                     disabled={validCurrentPage === totalPages}
                     title="Última página"
-                    className="px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs cursor-pointer"
+                    className="hidden sm:inline-flex px-2 py-1.5 bg-[#0c0e12] border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors duration-160 ease-out-expo btn-press font-mono text-xs cursor-pointer"
                   >
                     »
                   </button>
@@ -982,8 +989,8 @@ function OnlineOrdersView() {
                 </span>
               </div>
 
-              <div className="border border-zinc-800/80 rounded-xl overflow-hidden bg-[#0c0e12]">
-                <table className="w-full text-left text-xs">
+              <div className="border border-zinc-800/80 rounded-xl overflow-x-auto bg-[#0c0e12]">
+                <table className="w-full min-w-[460px] text-left text-xs">
                   <thead className="bg-zinc-900/80 text-zinc-400 font-bold border-b border-zinc-800">
                     <tr>
                       <th className="p-2.5">Producto</th>
@@ -1167,7 +1174,7 @@ function OnlineOrdersView() {
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
-                      <span className="font-mono tabular-nums">Confirmar {issueInvoice ? 'Factura' : 'Entrega'} (Bs. {activeFinalTotal.toFixed(2)})</span>
+                      <span className="font-mono tabular-nums">Confirmar {issueInvoice ? 'Comprobante' : 'Entrega'} (Bs. {activeFinalTotal.toFixed(2)})</span>
                     </>
                   )}
                 </button>
@@ -1190,7 +1197,7 @@ function OnlineOrdersView() {
             <div className="text-center space-y-1">
               <h3 className="text-base font-extrabold text-zinc-100">¿Cancelar Pedido #{selectedOrder.CodigoPedido}?</h3>
               <p className="text-xs text-zinc-400">
-                El pedido quedará anulado sin descontar inventario ni generar débito fiscal.
+                El pedido quedará anulado sin descontar inventario ni registrar ingreso en caja.
               </p>
             </div>
 

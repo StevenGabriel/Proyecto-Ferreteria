@@ -188,7 +188,7 @@ function LandingPage() {
           </nav>
 
           {/* Acciones directas */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             {currentUser ? (
               <Link
                 to={
@@ -198,17 +198,17 @@ function LandingPage() {
                     ? '/dashboard'
                     : '/catalogo'
                 }
-                className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 bg-[#12151c] hover:bg-zinc-800 text-zinc-200 border border-zinc-800 rounded-xl text-xs font-semibold btn-press"
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 bg-[#12151c] hover:bg-zinc-800 text-zinc-200 border border-zinc-800 rounded-xl text-xs font-semibold btn-press max-w-[130px] sm:max-w-none"
               >
-                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                <span>{currentUser.Nombre || 'Mi Cuenta'}</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                <span className="truncate">{currentUser.Nombre || 'Mi Cuenta'}</span>
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 bg-[#12151c] hover:bg-zinc-800 text-zinc-200 border border-zinc-800 rounded-xl text-xs font-semibold btn-press"
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 bg-[#12151c] hover:bg-zinc-800 text-zinc-200 border border-zinc-800 rounded-xl text-xs font-semibold btn-press"
               >
-                <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
                 <span>Ingresar</span>
@@ -217,9 +217,10 @@ function LandingPage() {
 
             <Link
               to="/catalogo"
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold rounded-xl text-xs btn-press"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold rounded-xl text-xs btn-press shrink-0"
             >
-              <span>Ver Catálogo de Productos</span>
+              <span className="hidden sm:inline">Ver Catálogo de Productos</span>
+              <span className="sm:hidden">Catálogo</span>
               {cartCount > 0 && (
                 <span className="bg-zinc-950/20 px-1.5 py-0.5 rounded font-mono text-[11px] font-bold tabular-nums">
                   {cartCount}
@@ -362,7 +363,7 @@ function LandingPage() {
                 <dd className="text-zinc-200 font-medium text-right">Zona Sarco, Av. Beijing y Av. Tadeo Haenke #1234</dd>
               </div>
               <div className="flex justify-between py-1.5 border-b border-zinc-800/60">
-                <dt className="text-zinc-400">Teléfono / WhatsApp</dt>
+                <dt className="text-zinc-400">Teléfono de Contacto</dt>
                 <dd className="text-amber-400 font-mono font-bold tabular-nums text-right">+591 72271495</dd>
               </div>
               <div className="flex justify-between py-1.5">
@@ -750,19 +751,11 @@ function LandingPage() {
 
                   <div className="p-3.5 rounded-xl bg-[#0c0e12] border border-zinc-800/90 flex items-center justify-between">
                     <div>
-                      <span className="text-zinc-400 block">Atención Telefónica y WhatsApp</span>
+                      <span className="text-zinc-400 block">Atención Telefónica</span>
                       <strong className="font-mono text-sm text-zinc-100 tabular-nums block mt-0.5">
                         +591 72271495
                       </strong>
                     </div>
-                    <a
-                      href="https://wa.me/59172271495?text=Hola%20C%26C%20Ferreter%C3%ADa,%20quisiera%20consultar%20sobre%20materiales%20de%20construcci%C3%B3n."
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3.5 py-2 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-bold btn-press"
-                    >
-                      Escribir por WhatsApp
-                    </a>
                   </div>
                 </div>
               </div>

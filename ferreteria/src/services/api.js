@@ -188,7 +188,7 @@ export const updateWarehouse = async (id, warehouseData) => {
 };
 
 export const deleteWarehouse = async (id) => {
-  const response = await api.delete(`/locations/${id}`);
+  const response = await api.delete(`/warehouses/${id}`);
   return response.data;
 };
 

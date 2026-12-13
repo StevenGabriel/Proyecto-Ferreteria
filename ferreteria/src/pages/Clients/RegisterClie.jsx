@@ -8,11 +8,23 @@ import {
   validateBoliviaPhone
 } from "../../utils/validators";
 
+const DOC_TYPES = [
+  "NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA",
+  "CI - CÉDULA DE IDENTIDAD"
+];
+
+const isCiDoc = (tipo) => String(tipo || "").startsWith("CI");
+const sanitizeNitInput = (val) => String(val || "").replace(/[^0-9a-zA-Z-]/g, "").toUpperCase();
+
 function RegisterClie() {
   const navigate = useNavigate();
+  const [tipoContacto, setTipoContacto] = useState("Individual");
+  const [nombreEmpresa, setNombreEmpresa] = useState("");
   const [nombre, setNombre] = useState("");
   const [primerApellido, setPrimerApellido] = useState("");
   const [segundoApellido, setSegundoApellido] = useState("");
+  const [razonSocial, setRazonSocial] = useState("");
+  const [tipoDocumento, setTipoDocumento] = useState(DOC_TYPES[1]);
   const [ciNit, setCiNit] = useState("");
   const [tieneComplemento, setTieneComplemento] = useState(false);
   const [ciComplemento, setCiComplemento] = useState("");
@@ -69,33 +81,46 @@ function RegisterClie() {
     e.preventDefault();
     setErrorMessage("");
 
-    if (!nombre.trim() || !primerApellido.trim() || !correo.trim() || !contrasena) {
-      setErrorMessage("Por favor completa todos los campos requeridos (*).");
-      return;
+    const esEmpresa = tipoContacto === "Empresa";
+
+    if (esEmpresa) {
+      if (nombreEmpresa.trim().length < 3) {
+        setErrorMessage("El Nombre de la empresa es obligatorio y debe tener al menos 3 caracteres.");
+        return;
+      }
+    } else {
+      if (!nombre.trim() || !primerApellido.trim()) {
+        setErrorMessage("Por favor completa tu Nombre y Primer apellido (*).");
+        return;
+      }
     }
 
-    const nombreErr = validateTextField(nombre, {
-      label: "El Nombre",
-      required: true,
-      minLength: 3,
-      lettersOnly: true,
-      minLetters: 3
-    });
-    if (nombreErr) {
-      setErrorMessage(nombreErr);
-      return;
+    if (!esEmpresa || nombre.trim()) {
+      const nombreErr = validateTextField(nombre, {
+        label: "El Nombre",
+        required: !esEmpresa,
+        minLength: 3,
+        lettersOnly: true,
+        minLetters: 3
+      });
+      if (nombreErr) {
+        setErrorMessage(nombreErr);
+        return;
+      }
     }
 
-    const primerApErr = validateTextField(primerApellido, {
-      label: "El Primer Apellido",
-      required: true,
-      minLength: 3,
-      lettersOnly: true,
-      minLetters: 3
-    });
-    if (primerApErr) {
-      setErrorMessage(primerApErr);
-      return;
+    if (!esEmpresa || primerApellido.trim()) {
+      const primerApErr = validateTextField(primerApellido, {
+        label: "El Primer Apellido",
+        required: !esEmpresa,
+        minLength: 3,
+        lettersOnly: true,
+        minLetters: 3
+      });
+      if (primerApErr) {
+        setErrorMessage(primerApErr);
+        return;
+      }
     }
 
     const segundoApErr = validateTextField(segundoApellido, {
@@ -110,30 +135,50 @@ function RegisterClie() {
       return;
     }
 
+    if (razonSocial.trim().length < 3) {
+      setErrorMessage("La Razón social para comprobante de venta es obligatoria (mínimo 3 caracteres).");
+      return;
+    }
+
+    const rawDoc = ciNit.trim();
+    if (!rawDoc) {
+      setErrorMessage(
+        isCiDoc(tipoDocumento)
+          ? "El número de CI es obligatorio."
+          : "El número de NIT para comprobante es obligatorio."
+      );
+      return;
+    }
+
+    let formattedDoc = "";
+    if (isCiDoc(tipoDocumento)) {
+      if (!/^[1-9][0-9]{4,9}$/.test(rawDoc)) {
+        setErrorMessage("Formato de CI no válido (debe contener solo números entre 5 y 10 dígitos, ej. 8472910).");
+        return;
+      }
+      if (tieneComplemento && !/^[0-9A-Z]{2}$/.test(ciComplemento.trim().toUpperCase())) {
+        setErrorMessage("El complemento del CI debe tener exactamente 2 caracteres alfanuméricos (ej. 1A, 2B).");
+        return;
+      }
+      formattedDoc = `${rawDoc}${tieneComplemento && ciComplemento.trim() ? `-${ciComplemento.trim().toUpperCase()}` : ""}`;
+    } else {
+      if (!/^[0-9]{5,12}(-[0-9A-Z]{1,2})?$/.test(rawDoc.toUpperCase())) {
+        setErrorMessage("El NIT debe tener entre 5 y 12 dígitos (ej. 280376027 o 4502616-1S).");
+        return;
+      }
+      formattedDoc = rawDoc.toUpperCase();
+    }
+
+    if (!correo.trim() || !contrasena) {
+      setErrorMessage("Por favor completa tu correo electrónico y contraseña (*).");
+      return;
+    }
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(correo.trim())) {
       setErrorMessage("Formato de correo electrónico no válido (ej. usuario@dominio.com).");
       return;
     }
-
-    const ciRegex = /^[1-9][0-9]{4,9}$/;
-    if (ciNit.trim()) {
-      if (!ciRegex.test(ciNit.trim())) {
-        setErrorMessage("Formato de CI no válido (debe contener solo números entre 5 y 10 dígitos, ej. 8472910).");
-        return;
-      }
-      if (tieneComplemento && !/^[0-9A-Z]{2}$/.test(ciComplemento.trim().toUpperCase())) {
-        setErrorMessage("El complemento del CI debe tener exactamente 2 caracteres (ej. 2B).");
-        return;
-      }
-    } else if (tieneComplemento) {
-      setErrorMessage("Ingresa primero el número de CI antes de agregar un complemento.");
-      return;
-    }
-
-    const formattedCi = ciNit.trim()
-      ? `${ciNit.trim()}${tieneComplemento && ciComplemento.trim() ? `-${ciComplemento.trim().toUpperCase()}` : ""}`
-      : null;
 
     const phoneErr = validateBoliviaPhone(telefono, {
       label: "El teléfono / celular",
@@ -157,10 +202,14 @@ function RegisterClie() {
     try {
       setLoading(true);
       const payload = {
+        tipoContacto,
+        nombreEmpresa: esEmpresa ? nombreEmpresa.trim().toUpperCase() : null,
         nombre: nombre.trim(),
         primerApellido: primerApellido.trim(),
         segundoApellido: segundoApellido.trim() || null,
-        ciNit: formattedCi,
+        razonSocial: razonSocial.trim().toUpperCase(),
+        tipoDocumento,
+        ciNit: formattedDoc,
         telefono: telefono.trim() || null,
         correo: correo.trim().toLowerCase(),
         contrasena
@@ -171,10 +220,16 @@ function RegisterClie() {
         localStorage.setItem("cyc_user_session", JSON.stringify(res.user));
       }
 
+      const displayNombre = esEmpresa
+        ? nombreEmpresa.trim().toUpperCase()
+        : `${nombre.trim()} ${primerApellido.trim()} ${segundoApellido.trim()}`.trim();
+
       setRegisteredClientInfo({
-        nombreCompleto: `${nombre.trim()} ${primerApellido.trim()} ${segundoApellido.trim()}`.trim(),
+        tipoContacto,
+        nombreCompleto: displayNombre,
+        razonSocial: razonSocial.trim().toUpperCase(),
         correo: correo.trim().toLowerCase(),
-        ciNit: formattedCi || "No especificado"
+        ciNit: formattedDoc
       });
       setShowSuccessModal(true);
     } catch (err) {
@@ -230,7 +285,7 @@ function RegisterClie() {
               Crear cuenta de cliente
             </h1>
             <p className="text-xs text-zinc-400 mt-1">
-              Regístrate para realizar pedidos en línea, emitir facturas con tu NIT y consultar tu historial.
+              Regístrate para realizar pedidos en línea, emitir comprobantes de venta con tu NIT/CI y consultar tu historial.
             </p>
           </div>
         </div>
@@ -247,14 +302,78 @@ function RegisterClie() {
 
         {/* Formulario */}
         <form onSubmit={handleRegister} className="space-y-4">
-          
+
+          {/* Tipo de Cliente: Individual vs Empresa */}
+          <div className="p-3 bg-[#0c0e12] border border-zinc-800/80 rounded-xl flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-zinc-400">
+              Tipo de cliente <span className="text-amber-400">*</span>
+            </span>
+            <div className="flex items-center gap-5">
+              <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer font-semibold select-none">
+                <input
+                  type="radio"
+                  name="TipoContacto"
+                  value="Individual"
+                  checked={tipoContacto === "Individual"}
+                  onChange={() => setTipoContacto("Individual")}
+                  className="w-4 h-4 accent-amber-500 bg-[#12151c] border-zinc-700 cursor-pointer"
+                />
+                <span>Individual</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer font-semibold select-none">
+                <input
+                  type="radio"
+                  name="TipoContacto"
+                  value="Empresa"
+                  checked={tipoContacto === "Empresa"}
+                  onChange={() => {
+                    setTipoContacto("Empresa");
+                    setTipoDocumento(DOC_TYPES[0]);
+                    setTieneComplemento(false);
+                    setCiComplemento("");
+                  }}
+                  className="w-4 h-4 accent-amber-500 bg-[#12151c] border-zinc-700 cursor-pointer"
+                />
+                <span>Empresa</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Condicional: Nombre de la Empresa (Solo si Tipo == 'Empresa') */}
+          {tipoContacto === "Empresa" && (
+            <div className="bg-amber-500/5 border border-amber-500/20 p-3.5 rounded-xl space-y-1.5 animate-fade-in">
+              <label className="block text-xs font-bold text-amber-400">
+                Nombre de la empresa *
+              </label>
+              <div className="relative">
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                  </svg>
+                </span>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={120}
+                  value={nombreEmpresa}
+                  onChange={(e) => setNombreEmpresa(e.target.value)}
+                  placeholder="Ej. CONSTRUCTORA SAN MIGUEL S.R.L."
+                  className="w-full pl-9 pr-3 py-2.5 bg-[#0c0e12] border border-amber-500/30 rounded-xl text-xs text-zinc-100 font-bold uppercase placeholder:normal-case placeholder:font-normal placeholder-zinc-500 outline-none focus:border-amber-500 transition-colors duration-160 ease-out-expo"
+                />
+              </div>
+            </div>
+          )}
+
           {/* Nombres y Apellidos */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-zinc-300">Nombre *</label>
+              <label className="text-xs font-semibold text-zinc-300">
+                Nombre {tipoContacto === "Individual" && <span className="text-amber-400">*</span>}
+              </label>
               <input
                 type="text"
-                required
+                required={tipoContacto === "Individual"}
                 minLength={3}
                 maxLength={50}
                 value={nombre}
@@ -265,10 +384,12 @@ function RegisterClie() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-zinc-300">Primer apellido *</label>
+              <label className="text-xs font-semibold text-zinc-300">
+                Primer apellido {tipoContacto === "Individual" && <span className="text-amber-400">*</span>}
+              </label>
               <input
                 type="text"
-                required
+                required={tipoContacto === "Individual"}
                 minLength={3}
                 maxLength={50}
                 value={primerApellido}
@@ -292,51 +413,113 @@ function RegisterClie() {
             </div>
           </div>
 
-          {/* CI, Complemento (Checkbox + 2 caracteres) y Teléfono */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-            <div className="sm:col-span-4 space-y-1.5">
-              <label className="text-xs font-semibold text-zinc-300">CI (Números)</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                minLength={5}
-                maxLength={10}
-                value={ciNit}
-                onChange={(e) => setCiNit(sanitizeDigitsOnly(e.target.value, 10))}
-                placeholder="Ej. 14147585"
-                className="w-full bg-[#0c0e12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs font-mono tabular-nums text-zinc-100 placeholder-zinc-500 outline-none focus:border-amber-500/80 transition-colors duration-160 ease-out-expo"
-              />
-            </div>
+          {/* SECCIÓN DATOS PARA COMPROBANTE DE VENTA */}
+          <div className="p-3.5 bg-[#0c0e12] border border-zinc-800/80 rounded-xl space-y-3">
+            <h4 className="font-extrabold text-zinc-200 text-xs flex items-center gap-1.5 uppercase tracking-wide">
+              <svg className="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <span>Datos para Comprobante de Venta</span>
+            </h4>
 
-            <div className="sm:col-span-4 space-y-1.5">
-              <label className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={tieneComplemento}
-                  onChange={(e) => {
-                    setTieneComplemento(e.target.checked);
-                    if (!e.target.checked) setCiComplemento("");
-                  }}
-                  className="rounded border-zinc-700 bg-[#0c0e12] accent-amber-500 w-3.5 h-3.5 cursor-pointer"
-                />
-                <span>Complemento</span>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-zinc-300">
+                Razón social <span className="text-amber-400">*</span>
               </label>
               <input
                 type="text"
-                disabled={!tieneComplemento}
-                maxLength={2}
-                value={ciComplemento}
-                onChange={(e) => setCiComplemento(sanitizeComplemento(e.target.value))}
-                placeholder={tieneComplemento ? "Ej. 2B" : "—"}
-                className={`w-full border rounded-xl px-3 py-2.5 text-xs font-mono uppercase tabular-nums text-center outline-none transition-colors duration-160 ${
-                  tieneComplemento
-                    ? "bg-[#0c0e12] border-amber-500/50 text-amber-300 focus:border-amber-400"
-                    : "bg-zinc-900/50 border-zinc-800/60 text-zinc-600 cursor-not-allowed"
-                }`}
+                required
+                minLength={3}
+                maxLength={150}
+                value={razonSocial}
+                onChange={(e) => setRazonSocial(e.target.value.toUpperCase())}
+                placeholder="Razón social que figurará en el comprobante de venta (Ej. JUAN PÉREZ o CONSTRUCTORA S.R.L.)"
+                className="w-full bg-[#12151c] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-zinc-100 font-bold uppercase placeholder:normal-case placeholder:font-normal placeholder-zinc-500 outline-none focus:border-amber-500/80 transition-colors duration-160 ease-out-expo"
               />
             </div>
 
-            <div className="sm:col-span-4 space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-zinc-300">
+                  Tipo de Documento de Identidad <span className="text-amber-400">*</span>
+                </label>
+                <select
+                  required
+                  value={tipoDocumento}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setTipoDocumento(nextType);
+                    if (isCiDoc(nextType)) {
+                      setCiNit((prev) => sanitizeDigitsOnly(prev, 10));
+                    } else {
+                      setTieneComplemento(false);
+                      setCiComplemento("");
+                    }
+                  }}
+                  className="w-full bg-[#12151c] border border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-zinc-200 font-semibold outline-none focus:border-amber-500/80 transition-colors duration-160 ease-out-expo"
+                >
+                  {DOC_TYPES.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-zinc-300">
+                  {isCiDoc(tipoDocumento) ? "Número de CI" : "NIT / CI para Comprobante"}{" "}
+                  <span className="text-amber-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  inputMode={isCiDoc(tipoDocumento) ? "numeric" : "text"}
+                  minLength={5}
+                  maxLength={isCiDoc(tipoDocumento) ? 10 : 20}
+                  value={ciNit}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setCiNit(isCiDoc(tipoDocumento) ? sanitizeDigitsOnly(raw, 10) : sanitizeNitInput(raw));
+                  }}
+                  placeholder={isCiDoc(tipoDocumento) ? "Ej. 14147585" : "Ej. 280376027 o 4502616-1S"}
+                  className="w-full bg-[#12151c] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs font-mono tabular-nums font-bold text-amber-400 placeholder-zinc-500 placeholder:font-normal outline-none focus:border-amber-500/80 transition-colors duration-160 ease-out-expo"
+                />
+              </div>
+            </div>
+
+            {isCiDoc(tipoDocumento) && (
+              <div className="pt-1 space-y-1.5">
+                <label className="flex items-center gap-2 text-xs text-zinc-300 font-semibold cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={tieneComplemento}
+                    onChange={(e) => {
+                      setTieneComplemento(e.target.checked);
+                      if (!e.target.checked) setCiComplemento("");
+                    }}
+                    className="rounded border-zinc-700 bg-[#12151c] accent-amber-500 w-3.5 h-3.5 cursor-pointer"
+                  />
+                  <span>Complemento (opcional):</span>
+                </label>
+                <input
+                  type="text"
+                  disabled={!tieneComplemento}
+                  maxLength={2}
+                  value={ciComplemento}
+                  onChange={(e) => setCiComplemento(sanitizeComplemento(e.target.value))}
+                  placeholder={tieneComplemento ? "Ej. 2B" : "Marque para habilitar (2 caracteres)"}
+                  className={`w-full sm:w-56 border rounded-xl px-3 py-2 text-xs font-mono uppercase tabular-nums font-bold outline-none transition-colors duration-160 ${
+                    tieneComplemento
+                      ? "bg-[#12151c] border-amber-500/50 text-amber-400 focus:border-amber-400"
+                      : "bg-zinc-900/50 border-zinc-800/60 text-zinc-600 cursor-not-allowed"
+                  }`}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Teléfono y Correo Electrónico */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+            <div className="sm:col-span-5 space-y-1.5">
               <label className="text-xs font-semibold text-zinc-300">Teléfono / Celular</label>
               <input
                 type="tel"
@@ -349,25 +532,26 @@ function RegisterClie() {
                 className="w-full bg-[#0c0e12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs font-mono tabular-nums text-zinc-100 placeholder-zinc-500 outline-none focus:border-amber-500/80 transition-colors duration-160 ease-out-expo"
               />
             </div>
-          </div>
 
-          {/* Correo Electrónico */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-zinc-300">Correo electrónico *</label>
-            <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-              </span>
-              <input
-                type="email"
-                required
-                value={correo}
-                onChange={(e) => setCorreo(e.target.value)}
-                placeholder="cliente@ejemplo.com"
-                className="w-full bg-[#0c0e12] border border-zinc-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-amber-500/80 transition-colors duration-160 ease-out-expo"
-              />
+            <div className="sm:col-span-7 space-y-1.5">
+              <label className="text-xs font-semibold text-zinc-300">
+                Correo electrónico <span className="text-amber-400">*</span>
+              </label>
+              <div className="relative">
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                </span>
+                <input
+                  type="email"
+                  required
+                  value={correo}
+                  onChange={(e) => setCorreo(e.target.value)}
+                  placeholder="cliente@ejemplo.com"
+                  className="w-full bg-[#0c0e12] border border-zinc-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-amber-500/80 transition-colors duration-160 ease-out-expo"
+                />
+              </div>
             </div>
           </div>
 
@@ -564,21 +748,33 @@ function RegisterClie() {
             {registeredClientInfo && (
               <div className="bg-[#0c0e12] border border-zinc-800/90 rounded-xl p-4 text-left space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">Tipo:</span>
+                  <span className="font-semibold text-amber-400">
+                    {registeredClientInfo.tipoContacto}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
                   <span className="text-zinc-400">Cliente:</span>
                   <span className="font-semibold text-zinc-100 truncate max-w-[210px]">
                     {registeredClientInfo.nombreCompleto}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">Correo:</span>
-                  <span className="font-mono text-amber-400 truncate max-w-[210px]">
-                    {registeredClientInfo.correo}
+                  <span className="text-zinc-400">Razón social:</span>
+                  <span className="font-semibold text-zinc-200 truncate max-w-[210px]">
+                    {registeredClientInfo.razonSocial}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">CI:</span>
+                  <span className="text-zinc-400">NIT / CI:</span>
                   <span className="font-mono tabular-nums text-zinc-300">
                     {registeredClientInfo.ciNit}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">Correo:</span>
+                  <span className="font-mono text-amber-400 truncate max-w-[210px]">
+                    {registeredClientInfo.correo}
                   </span>
                 </div>
               </div>
