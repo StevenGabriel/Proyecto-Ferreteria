@@ -312,6 +312,21 @@ export const getClients = async () => {
   return response.data;
 };
 
+export const createClient = async (clientData) => {
+  const response = await api.post('/sales/clients', clientData);
+  return response.data;
+};
+
+export const updateClient = async (id, clientData) => {
+  const response = await api.put(`/sales/clients/${id}`, clientData);
+  return response.data;
+};
+
+export const deleteClient = async (id) => {
+  const response = await api.delete(`/sales/clients/${id}`);
+  return response.data;
+};
+
 // API de Pedidos Online (Click & Collect y Verificación de Pagos QR)
 export const createOnlineOrder = async (orderData) => {
   const response = await api.post('/orders', orderData);

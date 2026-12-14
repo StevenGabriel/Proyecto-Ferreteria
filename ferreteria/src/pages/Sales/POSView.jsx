@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/sidebar/sidebar';
 import Topbar from '../../components/topbar/topbar';
 import { useSidebar } from '../../context/SidebarContext';
-import { getProducts, getCategories, getBrands, createSale, updateSale, updateSaleInvoice, voidInvoice, getRecentSales, getClients, getCashRegisterStatus, openCashRegister, getLastCashRegister, closeCashRegister, addCashInflow, getOnlineOrders } from '../../services/api';
+import { getProducts, getCategories, getBrands, createSale, updateSale, updateSaleInvoice, voidInvoice, getRecentSales, getClients, createClient, getCashRegisterStatus, openCashRegister, getLastCashRegister, closeCashRegister, addCashInflow, getOnlineOrders } from '../../services/api';
 import { generateInvoicePdf, generateCashClosePdf } from '../../utils/invoicePdfGenerator';
 import { LOYALTY_TIERS } from '../../constants/loyalty';
 
@@ -135,14 +135,28 @@ function POSView() {
           return parsed.map((c, i) => {
             const nivel = c.NivelLealtad || (c.DescuentoPorcentaje >= 10 ? 'Mayorista' : c.DescuentoPorcentaje >= 6 ? 'Constructor' : c.DescuentoPorcentaje >= 3 ? 'Frecuente' : 'Estandar');
             const descPct = c.DescuentoPorcentaje !== undefined ? parseFloat(c.DescuentoPorcentaje) : (nivel === 'Mayorista' ? 10 : nivel === 'Constructor' ? 6 : nivel === 'Frecuente' ? 3 : 0);
+            const resolvedId = c.ClienteID || c.id || i + 1;
+            const resolvedName = c.Nombre || c.name || 'Cliente General';
+            const resolvedNit = c.NIT || c.nit || '0';
+            const resolvedPhone = c.Movil || c.Telefono || c.phone || '-';
+            const resolvedEmail = c.Email ?? c.email ?? '';
+            const resolvedAddress = c.Direccion || c.address || '';
 
             return {
-              id: c.id || c.ClienteID || i + 1,
-              name: c.name || c.Nombre || 'Cliente General',
-              nit: c.nit || c.NIT || '0',
-              phone: c.phone || c.Telefono || '-',
-              email: c.email || c.Email || '',
-              address: c.address || c.Direccion || '',
+              ...c,
+              id: resolvedId,
+              ClienteID: resolvedId,
+              name: resolvedName,
+              Nombre: resolvedName,
+              nit: resolvedNit,
+              NIT: resolvedNit,
+              phone: resolvedPhone,
+              Movil: resolvedPhone === '-' ? '0' : resolvedPhone,
+              Telefono: resolvedPhone,
+              email: resolvedEmail,
+              Email: resolvedEmail,
+              address: resolvedAddress,
+              Direccion: resolvedAddress,
               NivelLealtad: nivel,
               DescuentoPorcentaje: descPct,
               TotalComprasAcumulado: parseFloat(c.TotalComprasAcumulado || c.totalCompras || 0)
@@ -152,11 +166,7 @@ function POSView() {
       }
     } catch {}
     return [
-      { id: 1, name: 'Cliente General (Venta Directa)', nit: '0', phone: '-', email: '', address: 'Ventas en Mostrador', NivelLealtad: 'Estandar', DescuentoPorcentaje: 0, TotalComprasAcumulado: 0 },
-      { id: 2, name: 'Valeria Montaño Salazar', nit: '280376027', phone: '76411223', email: 'diamante@ferreteria.com', address: 'Cochabamba', NivelLealtad: 'Mayorista', DescuentoPorcentaje: 10, TotalComprasAcumulado: 8500 },
-      { id: 3, name: 'Roberto Guzmán Torrico', nit: '8493021015', phone: '71239847', email: 'oro@ferreteria.com', address: 'Calle Heroínas #450', NivelLealtad: 'Constructor', DescuentoPorcentaje: 6, TotalComprasAcumulado: 4920 },
-      { id: 4, name: 'Carlos Alberto Mendoza Ramos', nit: '5948302', phone: '68920192', email: 'plata@ferreteria.com', address: 'Zona Norte', NivelLealtad: 'Frecuente', DescuentoPorcentaje: 3, TotalComprasAcumulado: 1850 },
-      { id: 5, name: 'Daniel Rodríguez Vargas', nit: '4502616', phone: '70712345', email: 'bronce@ferreteria.com', address: 'Cochabamba', NivelLealtad: 'Estandar', DescuentoPorcentaje: 0, TotalComprasAcumulado: 450 }
+      { id: 1, ClienteID: 1, TipoContacto: 'Individual', CodigoContacto: 'CO0461', name: 'Cliente General (Venta Directa)', Nombre: 'Cliente General (Venta Directa)', RazonSocial: 'CLIENTE GENERAL (VENTA DIRECTA)', nit: '0', NIT: '0', phone: '-', email: '', address: 'Ventas en Mostrador', NivelLealtad: 'Estandar', DescuentoPorcentaje: 0, TotalComprasAcumulado: 0 }
     ];
   });
   const [selectedClient, setSelectedClient] = useState(
@@ -188,8 +198,8 @@ function POSView() {
     DescuentoPorcentaje: 0
   });
 
-  // Guardar nuevo cliente rápido desde POS
-  const handleSaveQuickClient = (e) => {
+  // Guardar nuevo cliente rápido desde POS (persistiendo en SQL Server)
+  const handleSaveQuickClient = async (e) => {
     e.preventDefault();
     const isCompany = newClientForm.TipoContacto === 'Empresa';
     const mainName = isCompany
@@ -213,20 +223,17 @@ function POSView() {
       }
     }
     const resolvedPhone = newClientForm.phone.trim() || '0';
-    const newId = Date.now();
-    const contactCode = `CO0${462 + clients.length}`;
     const tier = newClientForm.NivelLealtad || 'Estandar';
     const tierObj = LOYALTY_TIERS[tier] || LOYALTY_TIERS.Estandar;
     const tierDiscount = tierObj.discount ?? 0;
     const rawDescPct = newClientForm.DescuentoPorcentaje !== undefined ? parseFloat(newClientForm.DescuentoPorcentaje) : tierDiscount;
     const finalDescPct = Math.min(100, Math.max(0, isNaN(rawDescPct) ? 0 : rawDescPct));
 
-    const created = {
-      id: newId,
-      ClienteID: newId,
+    const payload = {
       TipoContacto: newClientForm.TipoContacto,
-      CodigoContacto: contactCode,
       NombreEmpresa: isCompany ? mainName : '',
+      Nombres: isCompany ? '' : newClientForm.name.trim(),
+      Apellidos: isCompany ? '' : newClientForm.apellidos.trim(),
       name: mainName,
       Nombre: mainName,
       RazonSocial: resolvedRazonSocial,
@@ -242,26 +249,47 @@ function POSView() {
       Direccion: newClientForm.address.trim() || '',
       NivelLealtad: tier,
       DescuentoPorcentaje: finalDescPct,
-      TotalComprasAcumulado: tierObj.minSpend || 0,
-      createdAt: new Date().toISOString()
+      TotalComprasAcumulado: tierObj.minSpend || 0
     };
 
-    const updated = [created, ...clients];
-    setClients(updated);
-    setSelectedClient(created);
-    setManualDiscount(null);
     try {
-      localStorage.setItem('cyc_pos_clients', JSON.stringify(updated));
-    } catch {}
+      const res = await createClient(payload);
+      const dbSaved = res?.client || {};
+      const finalId = dbSaved.ClienteID || Date.now();
+      const contactCode = dbSaved.CodigoContacto || `CO0${462 + clients.length}`;
 
-    // Sincronizar automáticamente con los datos de factura del POS
-    setInvoiceCustomerType('NORMAL');
-    setInvoiceRazonSocial(resolvedRazonSocial);
-    setInvoiceDocNumber(resolvedNIT);
-    setInvoiceDocType(newClientForm.TipoDocumentoSIAT.includes('CI') ? 'CI' : 'NIT');
-    setInvoiceEmail(created.email);
+      const created = {
+        ...payload,
+        ...dbSaved,
+        id: finalId,
+        ClienteID: finalId,
+        CodigoContacto: contactCode,
+        TipoDocumentoSIAT: newClientForm.TipoDocumentoSIAT,
+        address: newClientForm.address.trim() || '',
+        Direccion: newClientForm.address.trim() || '',
+        createdAt: new Date().toISOString()
+      };
 
-    setShowNewClientModal(false);
+      const updated = [created, ...clients];
+      setClients(updated);
+      setSelectedClient(created);
+      setManualDiscount(null);
+      try {
+        localStorage.setItem('cyc_pos_clients', JSON.stringify(updated));
+      } catch {}
+
+      // Sincronizar automáticamente con los datos de factura del POS
+      setInvoiceCustomerType('NORMAL');
+      setInvoiceRazonSocial(resolvedRazonSocial);
+      setInvoiceDocNumber(resolvedNIT);
+      setInvoiceDocType(newClientForm.TipoDocumentoSIAT.includes('CI') ? 'CI' : 'NIT');
+      setInvoiceEmail(created.email);
+
+      setShowNewClientModal(false);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Error al guardar el cliente en base de datos.', 'error');
+      return;
+    }
     setNewClientForm({
       TipoContacto: 'Individual',
       NombreEmpresa: '',
@@ -528,90 +556,105 @@ function POSView() {
         if (Array.isArray(salesData) && salesData.length > 0) {
           setRecentSales(salesData);
         }
-        if (Array.isArray(dbClients) && dbClients.length > 0) {
+        if (Array.isArray(dbClients)) {
+          // Migrar clientes creados solo en localStorage (IDs >= 1000000000000) a SQL Server
+          let syncedDbClients = [...dbClients];
+          let localParsed = [];
+          try {
+            const rawSaved = localStorage.getItem('cyc_pos_clients');
+            if (rawSaved) {
+              const parsed = JSON.parse(rawSaved);
+              if (Array.isArray(parsed)) localParsed = parsed;
+            }
+          } catch {}
+
+          for (const loc of localParsed) {
+            const idNum = Number(loc.ClienteID || loc.id || 0);
+            const locName = String(loc.Nombre || loc.name || '').trim();
+            if (idNum < 1000000000000 || locName.toLowerCase().includes('cliente general')) continue;
+            const locNit = String(loc.NIT || loc.nit || '0').trim().toUpperCase();
+            const alreadyInDb = syncedDbClients.some((dbc) => {
+              const dbNit = String(dbc.NIT || dbc.nit || '0').trim().toUpperCase();
+              const dbName = String(dbc.Nombre || dbc.name || '').trim().toUpperCase();
+              if (locNit && locNit !== '0' && dbNit === locNit) return true;
+              if (locName && dbName === locName.toUpperCase()) return true;
+              return false;
+            });
+            if (!alreadyInDb) {
+              try {
+                const res = await createClient(loc);
+                if (res?.client) syncedDbClients.unshift(res.client);
+              } catch {}
+            }
+          }
+
           setClients((prev) => {
             const generalClient = {
               id: 1,
+              ClienteID: 1,
+              TipoContacto: 'Individual',
+              CodigoContacto: 'CO0461',
               name: 'Cliente General (Venta Directa)',
+              Nombre: 'Cliente General (Venta Directa)',
+              RazonSocial: 'CLIENTE GENERAL (VENTA DIRECTA)',
               nit: '0',
+              NIT: '0',
               phone: '-',
+              Movil: '0',
+              Telefono: '0',
               email: '',
+              Email: '',
               address: 'Ventas en Mostrador',
+              Direccion: 'Ventas en Mostrador',
               NivelLealtad: 'Estandar',
               DescuentoPorcentaje: 0,
               TotalComprasAcumulado: 0
             };
-            const prevByKey = new Map();
+
+            const prevById = new Map();
             prev.forEach((loc) => {
-              const pNit = String(loc.nit || loc.NIT || '0').trim();
-              const pKey = (pNit && pNit !== '0') ? `NIT_${pNit}` : `NAME_${(loc.name || loc.Nombre || '').toUpperCase()}`;
-              prevByKey.set(pKey, loc);
+              const idNum = Number(loc.ClienteID || loc.id || 0);
+              if (idNum > 0) prevById.set(idNum, loc);
             });
 
-            const mergedMap = new Map();
-            mergedMap.set('0_CLIENTE_GENERAL', generalClient);
+            const finalClients = [generalClient];
+            syncedDbClients.forEach((dbc) => {
+              const idNum = Number(dbc.ClienteID || dbc.id);
+              const prevLoc = prevById.get(idNum) || {};
+              const nitStr = String(dbc.NIT ?? dbc.nit ?? '0').trim() || '0';
+              const rawPhone = String(dbc.Movil ?? dbc.Telefono ?? dbc.phone ?? '0').trim();
+              const resolvedTipo = dbc.TipoContacto || (dbc.NombreEmpresa ? 'Empresa' : 'Individual');
+              const resolvedName = dbc.Nombre || dbc.name || 'Cliente';
+              const resolvedEmail = String(dbc.Email ?? dbc.email ?? '').trim();
 
-            dbClients.forEach((dbc) => {
-              const nitStr = String(dbc.nit || dbc.NIT || '0').trim();
-              let nivel = dbc.NivelLealtad || 'Estandar';
-              let descPct = parseFloat(dbc.DescuentoPorcentaje || 0);
-
-              if (nitStr === '280376027' || nitStr === '4839201018') {
-                nivel = 'Mayorista';
-                descPct = 10;
-              } else if (nitStr === '8493021015' || nitStr === '1029384019') {
-                nivel = 'Constructor';
-                descPct = 6;
-              } else if (nitStr === '5948302') {
-                nivel = 'Frecuente';
-                descPct = 3;
-              }
-
-              const key = (nitStr && nitStr !== '0') ? `NIT_${nitStr}` : `NAME_${(dbc.name || '').toUpperCase()}`;
-              const prevLoc = prevByKey.get(key);
-              mergedMap.set(key, {
-                ...(prevLoc || {}),
-                id: dbc.id || dbc.ClienteID,
-                ClienteID: dbc.ClienteID || dbc.id,
-                name: prevLoc?.name || dbc.name || dbc.Nombre,
-                Nombre: prevLoc?.Nombre || dbc.name || dbc.Nombre,
-                RazonSocial: prevLoc?.RazonSocial || (dbc.RazonSocial || dbc.name || dbc.Nombre || 'SIN NOMBRE').toUpperCase(),
-                TipoContacto: prevLoc?.TipoContacto || 'Individual',
-                NombreEmpresa: prevLoc?.NombreEmpresa || '',
+              finalClients.push({
+                ...prevLoc,
+                ...dbc,
+                id: idNum,
+                ClienteID: idNum,
+                TipoContacto: resolvedTipo,
+                CodigoContacto: prevLoc.CodigoContacto || dbc.CodigoContacto || `CO${String(460 + idNum).padStart(4, '0')}`,
+                NombreEmpresa: resolvedTipo === 'Empresa' ? (dbc.NombreEmpresa || resolvedName) : '',
+                Nombres: resolvedTipo === 'Empresa' ? '' : (dbc.Nombres || ''),
+                Apellidos: resolvedTipo === 'Empresa' ? '' : (dbc.Apellidos || ''),
+                name: resolvedName,
+                Nombre: resolvedName,
+                RazonSocial: String(dbc.RazonSocial || resolvedName).toUpperCase(),
                 nit: nitStr,
                 NIT: nitStr,
-                phone: (prevLoc?.phone && prevLoc.phone !== '-' && prevLoc.phone !== '0') ? prevLoc.phone : (dbc.phone || dbc.Telefono || '-'),
-                email: prevLoc?.email || dbc.email || dbc.Email || '',
-                NivelLealtad: prevLoc?.NivelLealtad || nivel,
-                DescuentoPorcentaje: prevLoc?.DescuentoPorcentaje !== undefined ? prevLoc.DescuentoPorcentaje : descPct,
-                TotalComprasAcumulado: Math.max(parseFloat(dbc.TotalComprasAcumulado || 0), parseFloat(prevLoc?.TotalComprasAcumulado || 0))
+                phone: (rawPhone && rawPhone !== '0') ? rawPhone : '-',
+                Movil: rawPhone || '0',
+                Telefono: rawPhone || '0',
+                email: resolvedEmail,
+                Email: resolvedEmail,
+                address: prevLoc.Direccion || prevLoc.address || 'Cochabamba',
+                Direccion: prevLoc.Direccion || prevLoc.address || 'Cochabamba',
+                NivelLealtad: dbc.NivelLealtad || 'Estandar',
+                DescuentoPorcentaje: dbc.DescuentoPorcentaje !== undefined ? parseFloat(dbc.DescuentoPorcentaje) : 0,
+                TotalComprasAcumulado: parseFloat(dbc.TotalComprasAcumulado || 0)
               });
             });
 
-            if (!mergedMap.has('NIT_8493021015')) {
-              mergedMap.set('NIT_8493021015', {
-                id: 903,
-                ClienteID: 903,
-                name: 'Roberto Guzmán Torrico',
-                RazonSocial: 'ROBERTO GUZMÁN',
-                nit: '8493021015',
-                phone: '71239847',
-                email: 'oro@ferreteria.com',
-                NivelLealtad: 'Constructor',
-                DescuentoPorcentaje: 6,
-                TotalComprasAcumulado: 4920
-              });
-            }
-
-            prev.forEach((loc) => {
-              if (loc.id === 1 || (loc.name && loc.name.toLowerCase().includes('cliente general'))) return;
-              const key = (loc.nit && loc.nit !== '0') ? `NIT_${loc.nit}` : `NAME_${(loc.name || '').toUpperCase()}`;
-              if (!mergedMap.has(key)) {
-                mergedMap.set(key, loc);
-              }
-            });
-
-            const finalClients = Array.from(mergedMap.values());
             try {
               localStorage.setItem('cyc_pos_clients', JSON.stringify(finalClients));
             } catch {}
@@ -1496,32 +1539,41 @@ function POSView() {
     }
 
     let nextClientsList = clients;
-    // Auto-registrar cliente en el catálogo de clientes solo si es cliente nominal con nombre propio
+    // Sincronizar lista de clientes desde SQL Server si se emitió comprobante a un cliente nuevo nominal
     if (!treatAsSinNombre && finalClientName && finalClientName !== 'CLIENTE GENERAL' && finalClientName !== 'SIN NOMBRE') {
       const matchExists = clients.some((c) =>
-        c.name.trim().toLowerCase() === finalClientName.toLowerCase() ||
-        (finalNit !== '0' && c.nit && c.nit.trim() === finalNit)
+        (c.name || '').trim().toLowerCase() === finalClientName.toLowerCase() ||
+        (finalNit !== '0' && c.nit && String(c.nit).trim() === finalNit)
       );
       if (!matchExists) {
-        const newClientEntry = {
-          id: Date.now(),
-          ClienteID: Date.now(),
-          name: finalClientName,
-          Nombre: finalClientName,
-          RazonSocial: finalClientName,
-          nit: finalNit,
-          NIT: finalNit,
-          phone: '-',
-          email: invoiceEmail || '',
-          address: 'Ventas en Mostrador',
-          NivelLealtad: 'Estandar',
-          DescuentoPorcentaje: 0,
-          TotalComprasAcumulado: lastSaleReceipt?.total || 0
-        };
-        nextClientsList = [...clients, newClientEntry];
-        setClients(nextClientsList);
         try {
-          localStorage.setItem('cyc_pos_clients', JSON.stringify(nextClientsList));
+          if (!isFiscalInvoice) {
+            await createClient({
+              Nombre: finalClientName,
+              RazonSocial: finalClientName,
+              NIT: finalNit,
+              Email: invoiceEmail || '',
+              NivelLealtad: 'Estandar',
+              DescuentoPorcentaje: 0,
+              TotalComprasAcumulado: lastSaleReceipt?.total || 0
+            });
+          }
+          const refreshed = await getClients();
+          if (Array.isArray(refreshed)) {
+            const generalClient = clients.find((c) => c.id === 1 || (c.name || '').toLowerCase().includes('cliente general')) || {
+              id: 1,
+              ClienteID: 1,
+              name: 'Cliente General (Venta Directa)',
+              Nombre: 'Cliente General (Venta Directa)',
+              nit: '0',
+              NIT: '0',
+              NivelLealtad: 'Estandar',
+              DescuentoPorcentaje: 0
+            };
+            nextClientsList = [generalClient, ...refreshed];
+            setClients(nextClientsList);
+            localStorage.setItem('cyc_pos_clients', JSON.stringify(nextClientsList));
+          }
         } catch {}
       }
     }

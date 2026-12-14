@@ -4,116 +4,38 @@ import autoTable from 'jspdf-autotable';
 import Sidebar from '../../components/sidebar/sidebar';
 import Topbar from '../../components/topbar/topbar';
 import { useSidebar } from '../../context/SidebarContext';
-import { getClients, getEmployees } from '../../services/api';
+import { getClients, createClient, updateClient, deleteClient, getEmployees } from '../../services/api';
 import { LOYALTY_TIERS } from '../../constants/loyalty';
 export { LOYALTY_TIERS };
 
-const DEFAULT_CLIENTS = [
-  {
-    ClienteID: 1,
-    TipoContacto: 'Individual',
-    CodigoContacto: 'CO0462',
-    NombreEmpresa: '',
-    Prefijo: '',
-    Nombres: 'DANIEL',
-    SegundoNombre: '',
-    Apellidos: 'RODRIGUEZ',
-    Nombre: 'DANIEL RODRIGUEZ',
-    RazonSocial: 'DANIEL RODRIGUEZ',
-    TipoDocumentoSIAT: 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
-    NIT: '4502616-1S',
-    Movil: '0',
-    TelefonoAlternativo: '',
-    LineaFija: '',
-    Email: '',
-    FechaNacimiento: '',
-    AsignadoA: '',
-    Direccion: 'Ventas en Mostrador',
-    Ciudad: 'Cochabamba',
-    NivelLealtad: 'Estandar',
-    DescuentoPorcentaje: 0,
-    TotalComprasAcumulado: 450.00,
-    createdAt: '2026-09-01T08:00:00.000Z'
-  },
-  {
-    ClienteID: 2,
-    TipoContacto: 'Empresa',
-    CodigoContacto: 'CO0466',
-    NombreEmpresa: 'PORTE ASESORIA Y CONFECCION S.R.L.',
-    Prefijo: '',
-    Nombres: '',
-    SegundoNombre: '',
-    Apellidos: '',
-    Nombre: 'PORTE ASESORIA Y CONFECCION S.R.L.',
-    RazonSocial: 'PORTE ASESORIA Y CONFECCION S.R.L.',
-    TipoDocumentoSIAT: 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
-    NIT: '280376027',
-    Movil: '0',
-    TelefonoAlternativo: '',
-    LineaFija: '',
-    Email: 'facturacion@porte.bo',
-    FechaNacimiento: '',
-    AsignadoA: '',
-    Direccion: 'Av. Blanco Galindo Km 4',
-    Ciudad: 'Cochabamba',
-    NivelLealtad: 'Mayorista',
-    DescuentoPorcentaje: 10,
-    TotalComprasAcumulado: 8500.00,
-    createdAt: '2026-09-02T10:30:00.000Z'
-  },
-  {
-    ClienteID: 3,
-    TipoContacto: 'Individual',
-    CodigoContacto: 'CO0467',
-    NombreEmpresa: '',
-    Prefijo: 'Sr.',
-    Nombres: 'Carlos',
-    SegundoNombre: 'Alberto',
-    Apellidos: 'Mendoza Ramos',
-    Nombre: 'Carlos Alberto Mendoza Ramos',
-    RazonSocial: 'CARLOS MENDOZA RAMOS',
-    TipoDocumentoSIAT: 'CI - CÉDULA DE IDENTIDAD',
-    NIT: '5948302',
-    Movil: '68920192',
-    TelefonoAlternativo: '',
-    LineaFija: '',
-    Email: 'carlos.mendoza@gmail.com',
-    FechaNacimiento: '1988-05-14',
-    AsignadoA: 'Oscar Edgar Claros',
-    Direccion: 'Zona Norte, Calle Los Álamos #120',
-    Ciudad: 'Cochabamba',
-    NivelLealtad: 'Frecuente',
-    DescuentoPorcentaje: 3,
-    TotalComprasAcumulado: 1850.00,
-    createdAt: '2026-09-03T14:15:00.000Z'
-  },
-  {
-    ClienteID: 4,
-    TipoContacto: 'Empresa',
-    CodigoContacto: 'CO0468',
-    NombreEmpresa: 'INGENIERÍA & PROYECTOS C&C S.R.L.',
-    Prefijo: '',
-    Nombres: '',
-    SegundoNombre: '',
-    Apellidos: '',
-    Nombre: 'INGENIERÍA & PROYECTOS C&C S.R.L.',
-    RazonSocial: 'INGENIERIA & PROYECTOS C&C S.R.L.',
-    TipoDocumentoSIAT: 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
-    NIT: '1029384019',
-    Movil: '71239847',
-    TelefonoAlternativo: '',
-    LineaFija: '4458902',
-    Email: 'proyectos@cyc.com',
-    FechaNacimiento: '',
-    AsignadoA: 'Oscar Edgar Claros',
-    Direccion: 'Calle Heroínas #450',
-    Ciudad: 'Cochabamba',
-    NivelLealtad: 'Constructor',
-    DescuentoPorcentaje: 6,
-    TotalComprasAcumulado: 4920.00,
-    createdAt: '2026-09-04T16:45:00.000Z'
-  }
-];
+const WALKIN_DEFAULT_CLIENT = {
+  ClienteID: 1,
+  TipoContacto: 'Individual',
+  CodigoContacto: 'CO0461',
+  NombreEmpresa: '',
+  Prefijo: '',
+  Nombres: 'CLIENTE GENERAL',
+  SegundoNombre: '',
+  Apellidos: '(VENTA DIRECTA)',
+  Nombre: 'CLIENTE GENERAL (VENTA DIRECTA)',
+  RazonSocial: 'CLIENTE GENERAL (VENTA DIRECTA)',
+  TipoDocumentoSIAT: 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
+  NIT: '0',
+  Movil: '0',
+  TelefonoAlternativo: '',
+  LineaFija: '',
+  Email: '',
+  FechaNacimiento: '',
+  AsignadoA: '',
+  Direccion: 'Ventas en Mostrador',
+  Ciudad: 'Cochabamba',
+  NivelLealtad: 'Estandar',
+  DescuentoPorcentaje: 0,
+  TotalComprasAcumulado: 0,
+  createdAt: '2026-09-01T08:00:00.000Z'
+};
+
+const DEFAULT_CLIENTS = [WALKIN_DEFAULT_CLIENT];
 
 const SIAT_DOC_TYPES = [
   'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
@@ -248,13 +170,19 @@ function ClientView() {
     return sortClientsConsistently(DEFAULT_CLIENTS);
   });
 
-  // Sincronizar clientes registrados online y en SQL Server al abrir la vista (excluyendo empleados/staff)
+  // Sincronizar clientes reales desde SQL Server al abrir la vista (excluyendo empleados/staff)
   useEffect(() => {
-    Promise.all([
-      getClients(),
-      getEmployees().catch(() => [])
-    ])
-      .then(([dbClients, staffList]) => {
+    let cancelled = false;
+
+    const syncClientsWithDatabase = async () => {
+      try {
+        const [initialDbClients, staffList] = await Promise.all([
+          getClients(),
+          getEmployees().catch(() => [])
+        ]);
+
+        if (cancelled || !Array.isArray(initialDbClients)) return;
+
         const staffIdSet = new Set();
         const staffEmailSet = new Set();
         const staffNitSet = new Set();
@@ -268,6 +196,7 @@ function ClientView() {
             if (empNit && empNit !== '0') staffNitSet.add(empNit);
           });
         }
+
         const isStaffRecord = (rec) => {
           const recId = Number(rec.ClienteID || rec.id || 0);
           const recEmail = String(rec.Email || rec.email || '').trim().toLowerCase();
@@ -278,160 +207,167 @@ function ClientView() {
           return false;
         };
 
-        if (Array.isArray(dbClients) && dbClients.length > 0) {
-          setClients((prev) => {
-            const prevByKey = new Map();
-            prev.forEach((loc) => {
-              if (!isStaffRecord(loc)) {
-                prevByKey.set(getClientMergeKey(loc), loc);
-              }
-            });
+        // Migrar a SQL Server cualquier cliente creado localmente en localStorage (IDs tipo Date.now() >= 1000000000000)
+        let dbClients = [...initialDbClients];
+        let localParsed = [];
+        try {
+          const rawSaved = localStorage.getItem('cyc_pos_clients');
+          if (rawSaved) {
+            const parsed = JSON.parse(rawSaved);
+            if (Array.isArray(parsed)) localParsed = parsed;
+          }
+        } catch {}
 
-            const mergedMap = new Map();
-            dbClients.forEach((dbc, idx) => {
-              if (isStaffRecord(dbc)) return;
-              const nitStr = String(dbc.nit || dbc.NIT || '0').trim();
-              let nivel = dbc.NivelLealtad || 'Estandar';
-              let descPct = parseFloat(dbc.DescuentoPorcentaje || 0);
-              let emailStr = dbc.email || dbc.Email || '';
-              let phoneStr = dbc.phone || dbc.Telefono || '0';
-
-              if (nitStr === '280376027' || nitStr === '4839201018') {
-                nivel = 'Mayorista';
-                descPct = 10;
-                if (nitStr === '280376027' && !emailStr) emailStr = 'diamante@ferreteria.com';
-              } else if (nitStr === '8493021015' || nitStr === '1029384019') {
-                nivel = 'Constructor';
-                descPct = 6;
-                if (!emailStr) emailStr = nitStr === '8493021015' ? 'oro@ferreteria.com' : 'proyectos@cyc.com';
-                if (!phoneStr || phoneStr === '-' || phoneStr === '0') phoneStr = '71239847';
-              } else if (nitStr === '5948302') {
-                nivel = 'Frecuente';
-                descPct = 3;
-                if (!emailStr) emailStr = 'plata@ferreteria.com';
-                if (!phoneStr || phoneStr === '-' || phoneStr === '0') phoneStr = '68920192';
-              }
-
-              const rawName = dbc.name || dbc.Nombre || 'Cliente';
-              const rawRazon = (dbc.RazonSocial || rawName || 'SIN NOMBRE').toUpperCase();
-              const baseKey = getClientMergeKey({ NIT: nitStr, Nombre: rawName, ClienteID: dbc.ClienteID || dbc.id || idx + 1 });
-              const localSaved = prevByKey.get(baseKey);
-
-              const resolvedTipo = localSaved?.TipoContacto || 'Individual';
-              const resolvedEmpresa = resolvedTipo === 'Empresa'
-                ? (localSaved?.NombreEmpresa || rawName)
-                : '';
-
-              const normalizedClient = {
-                ClienteID: dbc.ClienteID || dbc.id || idx + 1,
-                TipoContacto: resolvedTipo,
-                CodigoContacto: localSaved?.CodigoContacto || `CO${String(460 + (dbc.ClienteID || idx + 1)).padStart(4, '0')}`,
-                NombreEmpresa: resolvedEmpresa,
-                Prefijo: localSaved?.Prefijo || '',
-                Nombres: localSaved?.Nombres || rawName,
-                SegundoNombre: localSaved?.SegundoNombre || '',
-                Apellidos: localSaved?.Apellidos || '',
-                Nombre: localSaved?.Nombre || rawName,
-                RazonSocial: localSaved?.RazonSocial || rawRazon,
-                TipoDocumentoSIAT: localSaved?.TipoDocumentoSIAT || 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
-                NIT: nitStr,
-                Movil: (localSaved?.Movil && localSaved.Movil !== '0') ? localSaved.Movil : phoneStr,
-                TelefonoAlternativo: localSaved?.TelefonoAlternativo || '',
-                LineaFija: localSaved?.LineaFija || '',
-                Email: localSaved?.Email || emailStr,
-                FechaNacimiento: localSaved?.FechaNacimiento || '',
-                AsignadoA: localSaved?.AsignadoA || 'Oscar Edgar Claros',
-                Direccion: localSaved?.Direccion || 'Cochabamba',
-                Ciudad: localSaved?.Ciudad || 'Cochabamba',
-                NivelLealtad: localSaved?.NivelLealtad || nivel,
-                DescuentoPorcentaje: localSaved?.DescuentoPorcentaje !== undefined ? localSaved.DescuentoPorcentaje : descPct,
-                TotalComprasAcumulado: Math.max(parseFloat(dbc.TotalComprasAcumulado || 0), parseFloat(localSaved?.TotalComprasAcumulado || 0)),
-                createdAt: localSaved?.createdAt || new Date().toISOString()
-              };
-              const key = getClientMergeKey(normalizedClient);
-              mergedMap.set(key, normalizedClient);
-            });
-
-            // Asegurar que Roberto Guzmán Torrico (Oro 6%) esté siempre presente en la tabla
-            if (!mergedMap.has('NIT_8493021015')) {
-              mergedMap.set('NIT_8493021015', {
-                ClienteID: 903,
-                TipoContacto: 'Individual',
-                CodigoContacto: 'CO0482',
-                NombreEmpresa: '',
-                Prefijo: '',
-                Nombres: 'ROBERTO',
-                SegundoNombre: '',
-                Apellidos: 'GUZMÁN TORRICO',
-                Nombre: 'ROBERTO GUZMÁN TORRICO',
-                RazonSocial: 'ROBERTO GUZMÁN',
-                TipoDocumentoSIAT: 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
-                NIT: '8493021015',
-                Movil: '71239847',
-                TelefonoAlternativo: '',
-                LineaFija: '',
-                Email: 'oro@ferreteria.com',
-                FechaNacimiento: '',
-                AsignadoA: 'Oscar Edgar Claros',
-                Direccion: 'Cochabamba',
-                Ciudad: 'Cochabamba',
-                NivelLealtad: 'Constructor',
-                DescuentoPorcentaje: 6,
-                TotalComprasAcumulado: 4920.00,
-                createdAt: new Date().toISOString()
-              });
-            }
-
-            prev.forEach((loc) => {
-              if (isStaffRecord(loc)) return;
-              const key = getClientMergeKey(loc);
-              if (!mergedMap.has(key)) {
-                mergedMap.set(key, loc);
-              }
-            });
-
-            const sorted = sortClientsConsistently(Array.from(mergedMap.values()));
-            try {
-              const posFormat = sorted.map(c => ({
-                id: c.ClienteID,
-                ClienteID: c.ClienteID,
-                TipoContacto: c.TipoContacto,
-                CodigoContacto: c.CodigoContacto,
-                NombreEmpresa: c.NombreEmpresa,
-                Prefijo: c.Prefijo,
-                Nombres: c.Nombres,
-                SegundoNombre: c.SegundoNombre,
-                Apellidos: c.Apellidos,
-                name: c.Nombre,
-                Nombre: c.Nombre,
-                RazonSocial: c.RazonSocial,
-                TipoDocumentoSIAT: c.TipoDocumentoSIAT,
-                nit: c.NIT,
-                NIT: c.NIT,
-                phone: c.Movil,
-                Movil: c.Movil,
-                Telefono: c.Movil,
-                TelefonoAlternativo: c.TelefonoAlternativo,
-                LineaFija: c.LineaFija,
-                email: c.Email,
-                Email: c.Email,
-                FechaNacimiento: c.FechaNacimiento,
-                AsignadoA: c.AsignadoA,
-                address: c.Direccion,
-                Direccion: c.Direccion,
-                Ciudad: c.Ciudad,
-                NivelLealtad: c.NivelLealtad || 'Estandar',
-                DescuentoPorcentaje: c.DescuentoPorcentaje !== undefined ? c.DescuentoPorcentaje : 0,
-                TotalComprasAcumulado: c.TotalComprasAcumulado || 0,
-                createdAt: c.createdAt
-              }));
-              localStorage.setItem('cyc_pos_clients', JSON.stringify(posFormat));
-            } catch {}
-            return sorted;
+        const pendingLocalClients = localParsed.filter((loc) => {
+          const idNum = Number(loc.ClienteID || loc.id || 0);
+          if (idNum < 1000000000000) return false;
+          if (isWalkInGeneralClient(loc) || isStaffRecord(loc)) return false;
+          const locNit = String(loc.NIT || loc.nit || '0').trim().toUpperCase();
+          const locName = String(loc.Nombre || loc.name || loc.NombreEmpresa || '').trim().toUpperCase();
+          const existsInDb = dbClients.some((dbc) => {
+            const dbNit = String(dbc.NIT || dbc.nit || '0').trim().toUpperCase();
+            const dbName = String(dbc.Nombre || dbc.name || dbc.NombreEmpresa || '').trim().toUpperCase();
+            if (locNit && locNit !== '0' && dbNit === locNit) return true;
+            if (locName && dbName === locName) return true;
+            return false;
           });
+          return !existsInDb;
+        });
+
+        const migratedMetaById = new Map();
+        for (const pending of pendingLocalClients) {
+          try {
+            const createdRes = await createClient(pending);
+            if (createdRes?.client) {
+              dbClients.unshift(createdRes.client);
+              migratedMetaById.set(Number(createdRes.client.ClienteID), pending);
+            }
+          } catch (migErr) {
+            console.warn('Aviso migrando cliente local a SQL Server:', migErr?.response?.data?.message || migErr.message);
+          }
         }
-      })
-      .catch(() => {});
+
+        if (cancelled) return;
+
+        setClients((prev) => {
+          const prevById = new Map();
+          prev.forEach((loc) => {
+            const idNum = Number(loc.ClienteID || loc.id || 0);
+            if (idNum > 0 && !isStaffRecord(loc)) {
+              prevById.set(idNum, loc);
+            }
+          });
+          migratedMetaById.forEach((meta, newId) => {
+            prevById.set(newId, meta);
+          });
+
+          const normalizedDbList = [];
+          dbClients.forEach((dbc, idx) => {
+            if (isStaffRecord(dbc) || isWalkInGeneralClient(dbc)) return;
+            const idNum = Number(dbc.ClienteID || dbc.id || idx + 2);
+            const localSaved = prevById.get(idNum);
+
+            const resolvedTipo = dbc.TipoContacto || (dbc.NombreEmpresa ? 'Empresa' : 'Individual');
+            const rawName = String(dbc.Nombre || dbc.name || 'Cliente').trim();
+            const rawRazon = String(dbc.RazonSocial || rawName || 'SIN NOMBRE').trim().toUpperCase();
+            const nitStr = String(dbc.NIT ?? dbc.nit ?? '0').trim() || '0';
+            const phoneStr = String(dbc.Movil ?? dbc.Telefono ?? dbc.phone ?? '0').trim() || '0';
+            const emailStr = String(dbc.Email ?? dbc.email ?? '').trim();
+
+            const dbFirstNames = resolvedTipo === 'Empresa' ? '' : String(dbc.Nombres || '').trim();
+            const dbLastNames = resolvedTipo === 'Empresa' ? '' : String(dbc.Apellidos || '').trim();
+            const joinedLocalFirst = [localSaved?.Nombres, localSaved?.SegundoNombre].filter(Boolean).join(' ').trim();
+            const preserveSplitMiddle =
+              resolvedTipo !== 'Empresa' &&
+              Boolean(localSaved?.SegundoNombre) &&
+              joinedLocalFirst.toUpperCase() === dbFirstNames.toUpperCase();
+
+            const defaultDocType = nitStr.includes('-')
+              ? 'CI - CÉDULA DE IDENTIDAD'
+              : 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA';
+
+            normalizedDbList.push({
+              ClienteID: idNum,
+              TipoContacto: resolvedTipo,
+              CodigoContacto: localSaved?.CodigoContacto || dbc.CodigoContacto || `CO${String(460 + idNum).padStart(4, '0')}`,
+              NombreEmpresa: resolvedTipo === 'Empresa' ? (dbc.NombreEmpresa || rawName) : '',
+              Prefijo: resolvedTipo === 'Empresa' ? '' : (localSaved?.Prefijo || ''),
+              Nombres: resolvedTipo === 'Empresa' ? '' : (preserveSplitMiddle ? localSaved.Nombres : (dbFirstNames || rawName)),
+              SegundoNombre: preserveSplitMiddle ? localSaved.SegundoNombre : '',
+              Apellidos: resolvedTipo === 'Empresa' ? '' : dbLastNames,
+              Nombre: resolvedTipo === 'Empresa'
+                ? (dbc.NombreEmpresa || rawName)
+                : [localSaved?.Prefijo, rawName].filter(Boolean).join(' ').trim(),
+              RazonSocial: rawRazon,
+              TipoDocumentoSIAT: localSaved?.TipoDocumentoSIAT || defaultDocType,
+              NIT: nitStr,
+              Movil: phoneStr,
+              TelefonoAlternativo: localSaved?.TelefonoAlternativo || '',
+              LineaFija: localSaved?.LineaFija || '',
+              Email: emailStr,
+              FechaNacimiento: localSaved?.FechaNacimiento || '',
+              AsignadoA: localSaved?.AsignadoA || '',
+              Direccion: localSaved?.Direccion || 'Cochabamba',
+              Ciudad: localSaved?.Ciudad || 'Cochabamba',
+              NivelLealtad: dbc.NivelLealtad || 'Estandar',
+              DescuentoPorcentaje: dbc.DescuentoPorcentaje !== undefined ? parseFloat(dbc.DescuentoPorcentaje) : 0,
+              TotalComprasAcumulado: parseFloat(dbc.TotalComprasAcumulado || 0),
+              createdAt: localSaved?.createdAt || new Date().toISOString()
+            });
+          });
+
+          const walkInSaved = prev.find(isWalkInGeneralClient) || WALKIN_DEFAULT_CLIENT;
+          const finalWithWalkIn = [...normalizedDbList, walkInSaved];
+          const sorted = sortClientsConsistently(finalWithWalkIn);
+
+          try {
+            const posFormat = sorted.map((c) => ({
+              id: c.ClienteID,
+              ClienteID: c.ClienteID,
+              TipoContacto: c.TipoContacto,
+              CodigoContacto: c.CodigoContacto,
+              NombreEmpresa: c.NombreEmpresa,
+              Prefijo: c.Prefijo,
+              Nombres: c.Nombres,
+              SegundoNombre: c.SegundoNombre,
+              Apellidos: c.Apellidos,
+              name: c.Nombre,
+              Nombre: c.Nombre,
+              RazonSocial: c.RazonSocial,
+              TipoDocumentoSIAT: c.TipoDocumentoSIAT,
+              nit: c.NIT,
+              NIT: c.NIT,
+              phone: c.Movil,
+              Movil: c.Movil,
+              Telefono: c.Movil,
+              TelefonoAlternativo: c.TelefonoAlternativo,
+              LineaFija: c.LineaFija,
+              email: c.Email,
+              Email: c.Email,
+              FechaNacimiento: c.FechaNacimiento,
+              AsignadoA: c.AsignadoA,
+              address: c.Direccion,
+              Direccion: c.Direccion,
+              Ciudad: c.Ciudad,
+              NivelLealtad: c.NivelLealtad || 'Estandar',
+              DescuentoPorcentaje: c.DescuentoPorcentaje !== undefined ? c.DescuentoPorcentaje : 0,
+              TotalComprasAcumulado: c.TotalComprasAcumulado || 0,
+              createdAt: c.createdAt
+            }));
+            localStorage.setItem('cyc_pos_clients', JSON.stringify(posFormat));
+          } catch {}
+
+          return sorted;
+        });
+      } catch (err) {
+        console.warn('Error sincronizando clientes desde SQL Server:', err);
+      }
+    };
+
+    syncClientsWithDatabase();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const persistClients = (newClients) => {
@@ -814,7 +750,7 @@ function ClientView() {
     };
   };
 
-  const handleCreateClient = (e) => {
+  const handleCreateClient = async (e) => {
     e.preventDefault();
     const result = validateAndBuildClientPayload(formData);
     if (result.error) {
@@ -833,20 +769,42 @@ function ClientView() {
       }
     }
 
-    const resolvedCode = formData.CodigoContacto.trim() || generateNextContactCode();
-    const newClient = {
-      ClienteID: Date.now(),
-      ...result.payload,
-      CodigoContacto: resolvedCode,
-      createdAt: new Date().toISOString()
-    };
+    try {
+      const response = await createClient(result.payload);
+      const dbSaved = response?.client || {};
+      const finalId = dbSaved.ClienteID || Date.now();
+      const customCode = formData.CodigoContacto.trim();
+      const resolvedCode = dbSaved.CodigoContacto || customCode || generateNextContactCode();
 
-    persistClients([newClient, ...clients]);
-    triggerToast(`¡Cliente "${result.payload.Nombre}" registrado exitosamente!`);
-    setIsAddModalOpen(false);
+      const newClient = {
+        ...result.payload,
+        ...dbSaved,
+        ClienteID: finalId,
+        Prefijo: result.payload.Prefijo,
+        Nombres: result.payload.TipoContacto === 'Empresa' ? '' : result.payload.Nombres,
+        SegundoNombre: result.payload.TipoContacto === 'Empresa' ? '' : result.payload.SegundoNombre,
+        Apellidos: result.payload.TipoContacto === 'Empresa' ? '' : result.payload.Apellidos,
+        Nombre: result.payload.Nombre,
+        TipoDocumentoSIAT: result.payload.TipoDocumentoSIAT,
+        TelefonoAlternativo: result.payload.TelefonoAlternativo,
+        LineaFija: result.payload.LineaFija,
+        FechaNacimiento: result.payload.FechaNacimiento,
+        AsignadoA: result.payload.AsignadoA,
+        Direccion: result.payload.Direccion,
+        Ciudad: result.payload.Ciudad,
+        CodigoContacto: resolvedCode,
+        createdAt: new Date().toISOString()
+      };
+
+      persistClients(sortClientsConsistently([newClient, ...clients]));
+      triggerToast(`¡Cliente "${result.payload.Nombre}" guardado en base de datos!`);
+      setIsAddModalOpen(false);
+    } catch (err) {
+      setFormError(err.response?.data?.message || 'No se pudo registrar el cliente en la base de datos.');
+    }
   };
 
-  const handleUpdateClient = (e) => {
+  const handleUpdateClient = async (e) => {
     e.preventDefault();
     const result = validateAndBuildClientPayload(formData);
     if (result.error) {
@@ -867,32 +825,76 @@ function ClientView() {
       }
     }
 
-    const updatedClients = clients.map((c) => {
-      if (c.ClienteID === selectedClient.ClienteID) {
-        return {
-          ...c,
-          ...result.payload
-        };
-      }
-      return c;
-    });
+    if (isWalkInGeneralClient(selectedClient)) {
+      const updatedWalkIn = clients.map((c) =>
+        c.ClienteID === selectedClient.ClienteID ? { ...c, ...result.payload } : c
+      );
+      persistClients(sortClientsConsistently(updatedWalkIn));
+      triggerToast(`¡Cliente "${result.payload.Nombre}" actualizado!`);
+      setIsEditModalOpen(false);
+      return;
+    }
 
-    persistClients(updatedClients);
-    triggerToast(`¡Cliente "${result.payload.Nombre}" actualizado exitosamente!`);
-    setIsEditModalOpen(false);
+    try {
+      const isLocalPending = Number(selectedClient.ClienteID) >= 1000000000000;
+      const response = isLocalPending
+        ? await createClient(result.payload)
+        : await updateClient(selectedClient.ClienteID, result.payload);
+      const dbSaved = response?.client || {};
+
+      const updatedClients = clients.map((c) => {
+        if (c.ClienteID === selectedClient.ClienteID) {
+          return {
+            ...c,
+            ...result.payload,
+            ...dbSaved,
+            ClienteID: dbSaved.ClienteID || c.ClienteID,
+            Prefijo: result.payload.Prefijo,
+            Nombres: result.payload.TipoContacto === 'Empresa' ? '' : result.payload.Nombres,
+            SegundoNombre: result.payload.TipoContacto === 'Empresa' ? '' : result.payload.SegundoNombre,
+            Apellidos: result.payload.TipoContacto === 'Empresa' ? '' : result.payload.Apellidos,
+            Nombre: result.payload.Nombre,
+            TipoDocumentoSIAT: result.payload.TipoDocumentoSIAT,
+            TelefonoAlternativo: result.payload.TelefonoAlternativo,
+            LineaFija: result.payload.LineaFija,
+            FechaNacimiento: result.payload.FechaNacimiento,
+            AsignadoA: result.payload.AsignadoA,
+            Direccion: result.payload.Direccion,
+            Ciudad: result.payload.Ciudad,
+            CodigoContacto: formData.CodigoContacto.trim() || dbSaved.CodigoContacto || c.CodigoContacto
+          };
+        }
+        return c;
+      });
+
+      persistClients(sortClientsConsistently(updatedClients));
+      triggerToast(`¡Cliente "${result.payload.Nombre}" actualizado permanentemente!`);
+      setIsEditModalOpen(false);
+    } catch (err) {
+      setFormError(err.response?.data?.message || 'No se pudo actualizar el cliente en la base de datos.');
+    }
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!selectedClient) return;
-    if (selectedClient.ClienteID === 1 && selectedClient.NIT === '0') {
+    if (isWalkInGeneralClient(selectedClient)) {
       triggerToast('No se puede eliminar el Cliente General por defecto de mostrador.', 'error');
       setIsDeleteModalOpen(false);
       return;
     }
-    const updated = clients.filter(c => c.ClienteID !== selectedClient.ClienteID);
-    persistClients(updated);
-    triggerToast('Cliente eliminado del registro.');
-    setIsDeleteModalOpen(false);
+
+    try {
+      if (Number(selectedClient.ClienteID) < 1000000000000) {
+        await deleteClient(selectedClient.ClienteID);
+      }
+      const updated = clients.filter((c) => c.ClienteID !== selectedClient.ClienteID);
+      persistClients(updated);
+      triggerToast('Cliente eliminado permanentemente de la base de datos.');
+      setIsDeleteModalOpen(false);
+    } catch (err) {
+      triggerToast(err.response?.data?.message || 'Error al eliminar el cliente de la base de datos.', 'error');
+      setIsDeleteModalOpen(false);
+    }
   };
 
   const exportClientsExcel = () => {
