@@ -14,7 +14,7 @@ const DOC_TYPES = [
 ];
 
 const isCiDoc = (tipo) => String(tipo || "").startsWith("CI");
-const sanitizeNitInput = (val) => String(val || "").replace(/[^0-9a-zA-Z-]/g, "").toUpperCase();
+const sanitizeNitInput = (val) => sanitizeDigitsOnly(val, 12);
 
 function RegisterClie() {
   const navigate = useNavigate();
@@ -162,11 +162,11 @@ function RegisterClie() {
       }
       formattedDoc = `${rawDoc}${tieneComplemento && ciComplemento.trim() ? `-${ciComplemento.trim().toUpperCase()}` : ""}`;
     } else {
-      if (!/^[0-9]{5,12}(-[0-9A-Z]{1,2})?$/.test(rawDoc.toUpperCase())) {
-        setErrorMessage("El NIT debe tener entre 5 y 12 dígitos (ej. 280376027 o 4502616-1S).");
+      if (!/^[0-9]{5,12}$/.test(rawDoc)) {
+        setErrorMessage("El NIT debe contener solo números (entre 5 y 12 dígitos, ej. 280376027).");
         return;
       }
-      formattedDoc = rawDoc.toUpperCase();
+      formattedDoc = rawDoc;
     }
 
     if (!correo.trim() || !contrasena) {
@@ -472,15 +472,15 @@ function RegisterClie() {
                 <input
                   type="text"
                   required
-                  inputMode={isCiDoc(tipoDocumento) ? "numeric" : "text"}
+                  inputMode="numeric"
                   minLength={5}
-                  maxLength={isCiDoc(tipoDocumento) ? 10 : 20}
+                  maxLength={isCiDoc(tipoDocumento) ? 10 : 12}
                   value={ciNit}
                   onChange={(e) => {
                     const raw = e.target.value;
                     setCiNit(isCiDoc(tipoDocumento) ? sanitizeDigitsOnly(raw, 10) : sanitizeNitInput(raw));
                   }}
-                  placeholder={isCiDoc(tipoDocumento) ? "Ej. 14147585" : "Ej. 280376027 o 4502616-1S"}
+                  placeholder={isCiDoc(tipoDocumento) ? "Ej. 14147585" : "Ej. 280376027"}
                   className="w-full bg-[#12151c] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs font-mono tabular-nums font-bold text-amber-400 placeholder-zinc-500 placeholder:font-normal outline-none focus:border-amber-500/80 transition-colors duration-160 ease-out-expo"
                 />
               </div>

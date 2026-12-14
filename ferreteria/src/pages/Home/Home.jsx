@@ -470,7 +470,7 @@ function Home() {
   };
 
   // Generación de PDF Real para Alertas de Stock
-  const exportStockPdf = () => {
+  const exportStockPdf = (mode = 'download') => {
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
@@ -577,12 +577,18 @@ function Home() {
       }
     });
 
+    if (mode === 'print') {
+      doc.autoPrint();
+      const blobUrl = doc.output('bloburl');
+      window.open(blobUrl, '_blank');
+      return;
+    }
     const fileDate = new Date().toISOString().slice(0, 10);
     doc.save(`Alerta_Stock_Critico_${fileDate}.pdf`);
   };
 
   // Generación de PDF Real para Alertas de Vencimiento de Lotes
-  const exportExpiringPdf = () => {
+  const exportExpiringPdf = (mode = 'download') => {
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
@@ -684,15 +690,21 @@ function Home() {
       }
     });
 
+    if (mode === 'print') {
+      doc.autoPrint();
+      const blobUrl = doc.output('bloburl');
+      window.open(blobUrl, '_blank');
+      return;
+    }
     const fileDate = new Date().toISOString().slice(0, 10);
     doc.save(`Alerta_Vencimiento_Lotes_${fileDate}.pdf`);
   };
 
   const handleExport = (type) => {
     if (type === 'impresion') {
-      window.print();
+      exportStockPdf('print');
     } else if (type === 'pdf') {
-      exportStockPdf();
+      exportStockPdf('download');
     } else {
       // Exportación Excel / CSV con UTF-8 BOM
       const rows = [
@@ -721,9 +733,9 @@ function Home() {
 
   const handleExportExpiring = (type) => {
     if (type === 'impresion') {
-      window.print();
+      exportExpiringPdf('print');
     } else if (type === 'pdf') {
-      exportExpiringPdf();
+      exportExpiringPdf('download');
     } else {
       // Exportación Excel / CSV con UTF-8 BOM
       const rows = [

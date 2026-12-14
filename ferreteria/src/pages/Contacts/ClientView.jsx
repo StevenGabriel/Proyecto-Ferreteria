@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable';
 import Sidebar from '../../components/sidebar/sidebar';
 import Topbar from '../../components/topbar/topbar';
 import { useSidebar } from '../../context/SidebarContext';
-import { getClients } from '../../services/api';
+import { getClients, getEmployees } from '../../services/api';
 import { LOYALTY_TIERS } from '../../constants/loyalty';
 export { LOYALTY_TIERS };
 
@@ -131,8 +131,7 @@ const sanitizeDigitsOnly = (val) => String(val || '').replace(/\D/g, '');
 const sanitizeComplemento = (val) =>
   String(val || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 2);
 
-const sanitizeNitFactura = (val) =>
-  String(val || '').replace(/[^0-9a-zA-Z-]/g, '').toUpperCase();
+const sanitizeNitFactura = (val) => sanitizeDigitsOnly(val).slice(0, 12);
 
 const isCiDocumentType = (tipoDoc) => String(tipoDoc || '').startsWith('CI');
 const isNitDocumentType = (tipoDoc) => String(tipoDoc || '').startsWith('NIT');
@@ -144,7 +143,7 @@ const getDocumentFieldLabel = (tipoDoc) => {
 
 const getDocumentPlaceholder = (tipoDoc) => {
   if (isCiDocumentType(tipoDoc)) return 'Ej. 7894561 o 0 si no tiene';
-  return 'Ej. 4502616-1S, 280376027 o 0 si no tiene';
+  return 'Ej. 280376027 o 0 si no tiene';
 };
 
 const buildClientCi = (numero, tieneComplemento, complemento) => {
@@ -249,14 +248,48 @@ function ClientView() {
     return sortClientsConsistently(DEFAULT_CLIENTS);
   });
 
-  // Sincronizar clientes registrados online y en SQL Server al abrir la vista
+  // Sincronizar clientes registrados online y en SQL Server al abrir la vista (excluyendo empleados/staff)
   useEffect(() => {
-    getClients()
-      .then((dbClients) => {
+    Promise.all([
+      getClients(),
+      getEmployees().catch(() => [])
+    ])
+      .then(([dbClients, staffList]) => {
+        const staffIdSet = new Set();
+        const staffEmailSet = new Set();
+        const staffNitSet = new Set();
+        if (Array.isArray(staffList)) {
+          staffList.forEach((emp) => {
+            const empId = emp.EmpleadoID || emp.PersonaID || emp.id;
+            if (empId) staffIdSet.add(Number(empId));
+            const empEmail = String(emp.Correo || emp.correo || emp.Email || emp.email || emp.CuentaUsuario?.Correo || '').trim().toLowerCase();
+            if (empEmail) staffEmailSet.add(empEmail);
+            const empNit = String(emp.CI_NIT || emp.ciNit || emp.NIT || emp.Persona?.CI_NIT || '').trim();
+            if (empNit && empNit !== '0') staffNitSet.add(empNit);
+          });
+        }
+        const isStaffRecord = (rec) => {
+          const recId = Number(rec.ClienteID || rec.id || 0);
+          const recEmail = String(rec.Email || rec.email || '').trim().toLowerCase();
+          const recNit = String(rec.NIT || rec.nit || '').trim();
+          if (recId && staffIdSet.has(recId)) return true;
+          if (recEmail && staffEmailSet.has(recEmail)) return true;
+          if (recNit && recNit !== '0' && staffNitSet.has(recNit)) return true;
+          return false;
+        };
+
         if (Array.isArray(dbClients) && dbClients.length > 0) {
           setClients((prev) => {
+            const prevByKey = new Map();
+            prev.forEach((loc) => {
+              if (!isStaffRecord(loc)) {
+                prevByKey.set(getClientMergeKey(loc), loc);
+              }
+            });
+
             const mergedMap = new Map();
             dbClients.forEach((dbc, idx) => {
+              if (isStaffRecord(dbc)) return;
               const nitStr = String(dbc.nit || dbc.NIT || '0').trim();
               let nivel = dbc.NivelLealtad || 'Estandar';
               let descPct = parseFloat(dbc.DescuentoPorcentaje || 0);
@@ -279,31 +312,41 @@ function ClientView() {
                 if (!phoneStr || phoneStr === '-' || phoneStr === '0') phoneStr = '68920192';
               }
 
+              const rawName = dbc.name || dbc.Nombre || 'Cliente';
+              const rawRazon = (dbc.RazonSocial || rawName || 'SIN NOMBRE').toUpperCase();
+              const baseKey = getClientMergeKey({ NIT: nitStr, Nombre: rawName, ClienteID: dbc.ClienteID || dbc.id || idx + 1 });
+              const localSaved = prevByKey.get(baseKey);
+
+              const resolvedTipo = localSaved?.TipoContacto || 'Individual';
+              const resolvedEmpresa = resolvedTipo === 'Empresa'
+                ? (localSaved?.NombreEmpresa || rawName)
+                : '';
+
               const normalizedClient = {
                 ClienteID: dbc.ClienteID || dbc.id || idx + 1,
-                TipoContacto: 'Individual',
-                CodigoContacto: `CO${String(460 + (dbc.ClienteID || idx + 1)).padStart(4, '0')}`,
-                NombreEmpresa: '',
-                Prefijo: '',
-                Nombres: dbc.name || dbc.Nombre || 'Cliente',
-                SegundoNombre: '',
-                Apellidos: '',
-                Nombre: dbc.name || dbc.Nombre || 'Cliente',
-                RazonSocial: (dbc.RazonSocial || dbc.name || 'SIN NOMBRE').toUpperCase(),
-                TipoDocumentoSIAT: 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
+                TipoContacto: resolvedTipo,
+                CodigoContacto: localSaved?.CodigoContacto || `CO${String(460 + (dbc.ClienteID || idx + 1)).padStart(4, '0')}`,
+                NombreEmpresa: resolvedEmpresa,
+                Prefijo: localSaved?.Prefijo || '',
+                Nombres: localSaved?.Nombres || rawName,
+                SegundoNombre: localSaved?.SegundoNombre || '',
+                Apellidos: localSaved?.Apellidos || '',
+                Nombre: localSaved?.Nombre || rawName,
+                RazonSocial: localSaved?.RazonSocial || rawRazon,
+                TipoDocumentoSIAT: localSaved?.TipoDocumentoSIAT || 'NIT - NÚMERO DE IDENTIFICACIÓN TRIBUTARIA',
                 NIT: nitStr,
-                Movil: phoneStr,
-                TelefonoAlternativo: '',
-                LineaFija: '',
-                Email: emailStr,
-                FechaNacimiento: '',
-                AsignadoA: 'Oscar Edgar Claros',
-                Direccion: 'Cochabamba',
-                Ciudad: 'Cochabamba',
-                NivelLealtad: nivel,
-                DescuentoPorcentaje: descPct,
-                TotalComprasAcumulado: parseFloat(dbc.TotalComprasAcumulado || 0),
-                createdAt: new Date().toISOString()
+                Movil: (localSaved?.Movil && localSaved.Movil !== '0') ? localSaved.Movil : phoneStr,
+                TelefonoAlternativo: localSaved?.TelefonoAlternativo || '',
+                LineaFija: localSaved?.LineaFija || '',
+                Email: localSaved?.Email || emailStr,
+                FechaNacimiento: localSaved?.FechaNacimiento || '',
+                AsignadoA: localSaved?.AsignadoA || 'Oscar Edgar Claros',
+                Direccion: localSaved?.Direccion || 'Cochabamba',
+                Ciudad: localSaved?.Ciudad || 'Cochabamba',
+                NivelLealtad: localSaved?.NivelLealtad || nivel,
+                DescuentoPorcentaje: localSaved?.DescuentoPorcentaje !== undefined ? localSaved.DescuentoPorcentaje : descPct,
+                TotalComprasAcumulado: Math.max(parseFloat(dbc.TotalComprasAcumulado || 0), parseFloat(localSaved?.TotalComprasAcumulado || 0)),
+                createdAt: localSaved?.createdAt || new Date().toISOString()
               };
               const key = getClientMergeKey(normalizedClient);
               mergedMap.set(key, normalizedClient);
@@ -340,6 +383,7 @@ function ClientView() {
             }
 
             prev.forEach((loc) => {
+              if (isStaffRecord(loc)) return;
               const key = getClientMergeKey(loc);
               if (!mergedMap.has(key)) {
                 mergedMap.set(key, loc);
@@ -455,7 +499,6 @@ function ClientView() {
     nit: true,
     email: true,
     telefono: true,
-    direccion: true,
     añadido: true
   });
 
@@ -726,10 +769,10 @@ function ClientView() {
         resolvedNIT = buildClientCi(rawDoc, data.TieneComplemento, data.CIComplemento);
       }
     } else if (isNitDocumentType(data.TipoDocumentoSIAT)) {
-      if (rawDoc && rawDoc !== '0' && !/^[0-9]{5,12}(-[0-9A-Z]{1,2})?$/.test(rawDoc.toUpperCase())) {
-        return { error: 'El NIT / CI debe tener entre 5 y 12 dígitos (ej. 280376027 o 4502616-1S).' };
+      if (rawDoc && rawDoc !== '0' && !/^[0-9]{5,12}$/.test(rawDoc)) {
+        return { error: 'El NIT debe contener solo números (entre 5 y 12 dígitos, ej. 280376027).' };
       }
-      resolvedNIT = rawDoc ? rawDoc.toUpperCase() : '0';
+      resolvedNIT = rawDoc || '0';
     } else if (rawDoc && rawDoc !== '0') {
       if (!/^[a-zA-Z0-9-]{5,20}$/.test(rawDoc)) {
         return { error: 'El número de documento debe tener al menos 5 caracteres alfanuméricos válidos.' };
@@ -779,6 +822,17 @@ function ClientView() {
       return;
     }
 
+    const normalizedNit = String(result.payload.NIT || '').trim().toUpperCase();
+    if (normalizedNit && normalizedNit !== '0') {
+      const duplicate = clients.find(
+        (c) => String(c.NIT || c.nit || '').trim().toUpperCase() === normalizedNit
+      );
+      if (duplicate) {
+        setFormError(`Ya existe un cliente registrado con el NIT / CI "${normalizedNit}" (${duplicate.Nombre || duplicate.RazonSocial}).`);
+        return;
+      }
+    }
+
     const resolvedCode = formData.CodigoContacto.trim() || generateNextContactCode();
     const newClient = {
       ClienteID: Date.now(),
@@ -798,6 +852,19 @@ function ClientView() {
     if (result.error) {
       setFormError(result.error);
       return;
+    }
+
+    const normalizedNit = String(result.payload.NIT || '').trim().toUpperCase();
+    if (normalizedNit && normalizedNit !== '0') {
+      const duplicate = clients.find(
+        (c) =>
+          c.ClienteID !== selectedClient.ClienteID &&
+          String(c.NIT || c.nit || '').trim().toUpperCase() === normalizedNit
+      );
+      if (duplicate) {
+        setFormError(`Ya existe otro cliente registrado con el NIT / CI "${normalizedNit}" (${duplicate.Nombre || duplicate.RazonSocial}).`);
+        return;
+      }
     }
 
     const updatedClients = clients.map((c) => {
@@ -843,8 +910,6 @@ function ClientView() {
       'NIT / CI',
       'Móvil / Teléfono',
       'Email',
-      'Ciudad',
-      'Dirección',
       'Descuento %',
       'Total Compras (Bs.)',
       'Fecha Registro'
@@ -860,8 +925,6 @@ function ClientView() {
       c.NIT || '0',
       c.Movil || c.Telefono || '0',
       c.Email || '',
-      c.Ciudad || 'Cochabamba',
-      c.Direccion || '',
       `${c.DescuentoPorcentaje || 0}%`,
       parseFloat(c.TotalComprasAcumulado || 0).toFixed(2),
       c.createdAt ? new Date(c.createdAt).toLocaleDateString('es-BO') : '—'
@@ -883,12 +946,7 @@ function ClientView() {
     triggerToast('Listado de clientes exportado a Excel exitosamente.');
   };
 
-  const exportClientsPdf = () => {
-    if (filteredClients.length === 0) {
-      triggerToast('No hay clientes para exportar.', 'error');
-      return;
-    }
-
+  const buildClientsPdfDoc = () => {
     const doc = new jsPDF({
       orientation: 'landscape',
       unit: 'mm',
@@ -928,7 +986,6 @@ function ClientView() {
       const isCompany = c.TipoContacto === 'Empresa' || !!c.NombreEmpresa;
       const tierKey = c.NivelLealtad || 'Estandar';
       const tier = LOYALTY_TIERS[tierKey] || LOYALTY_TIERS.Estandar;
-      const cityDir = [c.Ciudad, c.Direccion].filter(Boolean).join(' - ') || 'Mostrador';
 
       return [
         (idx + 1).toString(),
@@ -940,14 +997,14 @@ function ClientView() {
         c.NIT || '0',
         c.Movil || c.Telefono || '0',
         c.Email || '—',
-        cityDir
+        formatDate(c.createdAt)
       ];
     });
 
     autoTable(doc, {
       startY: 28,
       margin: { left: 14, right: 14, bottom: 15 },
-      head: [['#', 'ID CONTACTO', 'TIPO', 'NIVEL', 'NOMBRE / EMPRESA', 'RAZÓN SOCIAL', 'NIT / CI', 'MÓVIL / TELF.', 'EMAIL', 'UBICACIÓN / CIUDAD']],
+      head: [['#', 'ID CONTACTO', 'TIPO', 'NIVEL', 'NOMBRE / EMPRESA', 'RAZÓN SOCIAL', 'NIT / CI', 'MÓVIL / TELF.', 'EMAIL', 'AÑADIDO']],
       body: tableBody,
       theme: 'grid',
       headStyles: {
@@ -969,13 +1026,13 @@ function ClientView() {
         0: { halign: 'center', cellWidth: 8 },
         1: { halign: 'center', cellWidth: 20 },
         2: { halign: 'center', cellWidth: 20 },
-        3: { halign: 'center', fontStyle: 'bold', cellWidth: 24 },
-        4: { halign: 'left', cellWidth: 46 },
-        5: { halign: 'left', cellWidth: 46 },
+        3: { halign: 'center', fontStyle: 'bold', cellWidth: 22 },
+        4: { halign: 'left', cellWidth: 48 },
+        5: { halign: 'left', cellWidth: 48 },
         6: { halign: 'center', fontStyle: 'bold', cellWidth: 24 },
         7: { halign: 'center', cellWidth: 22 },
-        8: { halign: 'left', cellWidth: 32 },
-        9: { halign: 'left' }
+        8: { halign: 'left', cellWidth: 37 },
+        9: { halign: 'center', cellWidth: 20 }
       },
       didDrawPage: (data) => {
         const pageCount = doc.internal.getNumberOfPages();
@@ -989,9 +1046,32 @@ function ClientView() {
       }
     });
 
+    return doc;
+  };
+
+  const exportClientsPdf = () => {
+    if (filteredClients.length === 0) {
+      triggerToast('No hay clientes para exportar.', 'error');
+      return;
+    }
+    const doc = buildClientsPdfDoc();
     const fileDate = new Date().toISOString().slice(0, 10);
     doc.save(`Clientes_Comprobantes_${fileDate}.pdf`);
     triggerToast('Reporte PDF de clientes generado exitosamente.');
+  };
+
+  const printClientsPdf = () => {
+    if (filteredClients.length === 0) {
+      triggerToast('No hay clientes para imprimir.', 'error');
+      return;
+    }
+    const doc = buildClientsPdfDoc();
+    doc.autoPrint();
+    const blobUrl = doc.output('bloburl');
+    const printWin = window.open(blobUrl, '_blank');
+    if (!printWin) {
+      triggerToast('Permite las ventanas emergentes para abrir la vista de impresión.', 'error');
+    }
   };
 
   const formatDate = (dateStr) => {
@@ -1507,8 +1587,8 @@ function ClientView() {
                 </button>
 
                 <button
-                  onClick={() => window.print()}
-                  title="Imprimir vista actual"
+                  onClick={printClientsPdf}
+                  title="Imprimir reporte oficial de clientes"
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700/60 rounded-lg text-zinc-300 hover:text-zinc-100 font-medium transition-colors duration-150 btn-press cursor-pointer"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -1595,7 +1675,6 @@ function ClientView() {
                       {visibleColumns.nit && <th className="px-4 py-3.5 font-bold">NIT / CI</th>}
                       {visibleColumns.email && <th className="px-4 py-3.5 font-bold">Email</th>}
                       {visibleColumns.telefono && <th className="px-4 py-3.5 font-bold">Móvil / Teléfono</th>}
-                      {visibleColumns.direccion && <th className="px-4 py-3.5 font-bold">Dirección</th>}
                       {visibleColumns.añadido && <th className="px-4 py-3.5 font-bold">Añadido</th>}
                     </tr>
                   </thead>
@@ -1707,14 +1786,13 @@ function ClientView() {
                             )}
                             {visibleColumns.email && <td className="px-4 py-3 text-zinc-400 font-mono text-[11px]">{clie.Email || '—'}</td>}
                             {visibleColumns.telefono && <td className="px-4 py-3 text-zinc-300 font-mono tabular-nums">{clie.Movil || clie.Telefono || '0'}</td>}
-                            {visibleColumns.direccion && <td className="px-4 py-3 text-zinc-400 max-w-xs truncate">{clie.Direccion || '—'}</td>}
                             {visibleColumns.añadido && <td className="px-4 py-3 text-zinc-400 font-mono tabular-nums">{formatDate(clie.createdAt)}</td>}
                           </tr>
                         );
                       })
                     ) : (
                       <tr>
-                        <td colSpan={11} className="py-12 text-center text-zinc-500 font-semibold">
+                        <td colSpan={10} className="py-12 text-center text-zinc-500 font-semibold">
                           No se encontraron clientes registrados con estos filtros.
                         </td>
                       </tr>
@@ -1899,10 +1977,6 @@ function ClientView() {
                 <div>
                   <span className="text-zinc-500 block font-semibold">Asignado a:</span>
                   <span className="font-semibold text-zinc-300">{selectedClient.AsignadoA || 'General'}</span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-zinc-500 block font-semibold">Dirección:</span>
-                  <span className="font-semibold text-zinc-300">{selectedClient.Direccion || '—'}</span>
                 </div>
 
                 {/* Resumen de Lealtad */}

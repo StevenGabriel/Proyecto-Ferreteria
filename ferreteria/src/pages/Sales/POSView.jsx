@@ -203,6 +203,15 @@ function POSView() {
 
     const resolvedRazonSocial = newClientForm.RazonSocial.trim() || mainName.toUpperCase();
     const resolvedNIT = newClientForm.nit.trim() || '0';
+    if (resolvedNIT !== '0') {
+      const duplicate = clients.find(
+        (c) => String(c.NIT || c.nit || '').trim().toUpperCase() === resolvedNIT.toUpperCase()
+      );
+      if (duplicate) {
+        showToast(`Ya existe un cliente registrado con el NIT / CI "${resolvedNIT}" (${duplicate.name || duplicate.Nombre}).`, 'error');
+        return;
+      }
+    }
     const resolvedPhone = newClientForm.phone.trim() || '0';
     const newId = Date.now();
     const contactCode = `CO0${462 + clients.length}`;
@@ -532,6 +541,13 @@ function POSView() {
               DescuentoPorcentaje: 0,
               TotalComprasAcumulado: 0
             };
+            const prevByKey = new Map();
+            prev.forEach((loc) => {
+              const pNit = String(loc.nit || loc.NIT || '0').trim();
+              const pKey = (pNit && pNit !== '0') ? `NIT_${pNit}` : `NAME_${(loc.name || loc.Nombre || '').toUpperCase()}`;
+              prevByKey.set(pKey, loc);
+            });
+
             const mergedMap = new Map();
             mergedMap.set('0_CLIENTE_GENERAL', generalClient);
 
@@ -552,17 +568,23 @@ function POSView() {
               }
 
               const key = (nitStr && nitStr !== '0') ? `NIT_${nitStr}` : `NAME_${(dbc.name || '').toUpperCase()}`;
+              const prevLoc = prevByKey.get(key);
               mergedMap.set(key, {
+                ...(prevLoc || {}),
                 id: dbc.id || dbc.ClienteID,
                 ClienteID: dbc.ClienteID || dbc.id,
-                name: dbc.name || dbc.Nombre,
-                RazonSocial: (dbc.RazonSocial || dbc.name || dbc.Nombre || 'SIN NOMBRE').toUpperCase(),
+                name: prevLoc?.name || dbc.name || dbc.Nombre,
+                Nombre: prevLoc?.Nombre || dbc.name || dbc.Nombre,
+                RazonSocial: prevLoc?.RazonSocial || (dbc.RazonSocial || dbc.name || dbc.Nombre || 'SIN NOMBRE').toUpperCase(),
+                TipoContacto: prevLoc?.TipoContacto || 'Individual',
+                NombreEmpresa: prevLoc?.NombreEmpresa || '',
                 nit: nitStr,
-                phone: dbc.phone || dbc.Telefono || '-',
-                email: dbc.email || dbc.Email || '',
-                NivelLealtad: nivel,
-                DescuentoPorcentaje: descPct,
-                TotalComprasAcumulado: parseFloat(dbc.TotalComprasAcumulado || 0)
+                NIT: nitStr,
+                phone: (prevLoc?.phone && prevLoc.phone !== '-' && prevLoc.phone !== '0') ? prevLoc.phone : (dbc.phone || dbc.Telefono || '-'),
+                email: prevLoc?.email || dbc.email || dbc.Email || '',
+                NivelLealtad: prevLoc?.NivelLealtad || nivel,
+                DescuentoPorcentaje: prevLoc?.DescuentoPorcentaje !== undefined ? prevLoc.DescuentoPorcentaje : descPct,
+                TotalComprasAcumulado: Math.max(parseFloat(dbc.TotalComprasAcumulado || 0), parseFloat(prevLoc?.TotalComprasAcumulado || 0))
               });
             });
 
@@ -637,9 +659,10 @@ function POSView() {
     if (e) e.preventDefault();
     setOpeningRegisterLoading(true);
     try {
-      const amount = parseFloat(initialCashInput) || 0;
-      if (amount < 0) {
-        showToast('El monto inicial no puede ser negativo', 'error');
+      const rawTrimmed = String(initialCashInput ?? '').trim();
+      const amount = parseFloat(rawTrimmed);
+      if (!rawTrimmed || isNaN(amount) || amount <= 0) {
+        showToast('Debe ingresar un monto inicial mayor a Bs. 0.00 para abrir la caja.', 'error');
         setOpeningRegisterLoading(false);
         return;
       }
@@ -877,7 +900,7 @@ function POSView() {
       });
 
       const totalSales = cashSales + digitalSales;
-      const expectedCash = Math.max(0, initialCash + totalAumentos + cashSales - totalRefunds);
+      const expectedCash = Math.max(0, initialCash + totalAumentos + totalSales - totalRefunds);
       const soldProducts = Object.values(productsMap);
 
       const now = new Date();
@@ -923,8 +946,8 @@ function POSView() {
       const finalAmount = parseFloat(declaredCashInput) || closeRegisterStats.expectedCash;
       const payload = {
         montoFinal: finalAmount,
-        totalVentasEfectivo: closeRegisterStats.cashSales,
-        totalVentasDigital: closeRegisterStats.digitalSales,
+        totalVentasEfectivo: closeRegisterStats.totalSales,
+        totalVentasDigital: 0,
         totalAumentos: closeRegisterStats.totalAumentos || 0,
         observaciones: closingNoteInput.trim() || 'Cierre de caja regular del turno'
       };
@@ -1819,10 +1842,8 @@ function POSView() {
       console.error('Error guardando cotización:', e);
     }
 
-    // Vaciar el carrito tras emitir la cotización
-    setCart([]);
-    setManualDiscount(null);
-    setEditingSaleId(null);
+    // Resetear completamente el POS (productos, cliente seleccionado y descuentos) tras emitir la cotización
+    resetPosForNextSale();
     showToast(`Cotización #COT-${quoteNum} guardada exitosamente (sin descontar stock)`, 'success');
   };
 
@@ -1980,9 +2001,18 @@ function POSView() {
                       <input
                         type="number"
                         step="any"
-                        min="0"
+                        min="0.01"
+                        required
                         value={initialCashInput}
-                        onChange={(e) => setInitialCashInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault();
+                        }}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '' || (/^\d*\.?\d*$/.test(raw) && parseFloat(raw || 0) >= 0)) {
+                            setInitialCashInput(raw);
+                          }
+                        }}
                         placeholder="0.00 (Ej: 200.00)"
                         autoFocus
                         className="w-full pl-12 pr-4 py-3 bg-[#0c0e12] border border-zinc-800 focus:border-amber-500 rounded-xl text-zinc-100 font-mono tabular-nums text-base font-bold outline-none transition-colors duration-150 placeholder:text-zinc-600"
@@ -3348,8 +3378,17 @@ function POSView() {
                         <input
                           type="number"
                           step="0.10"
+                          min="0"
                           value={receivedCash}
-                          onChange={(e) => setReceivedCash(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault();
+                          }}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '' || (/^\d*\.?\d*$/.test(raw) && parseFloat(raw || 0) >= 0)) {
+                              setReceivedCash(raw);
+                            }
+                          }}
                           placeholder="0.00"
                           className="w-full bg-[#12151c] border border-zinc-700 rounded-xl px-3 py-2 text-base font-black text-zinc-100 focus:outline-none focus:border-amber-500 font-mono tabular-nums"
                         />
@@ -4273,9 +4312,11 @@ function POSView() {
                   <label className="block text-zinc-400 font-semibold mb-1">Número NIT / CI</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={12}
                     placeholder="Ej. 4502616011 o 0"
                     value={newClientForm.nit}
-                    onChange={(e) => setNewClientForm({ ...newClientForm, nit: e.target.value })}
+                    onChange={(e) => setNewClientForm({ ...newClientForm, nit: e.target.value.replace(/\D/g, '').slice(0, 12) })}
                     className="w-full bg-[#0c0e12] border border-zinc-800 rounded-xl px-3 py-2 text-amber-400 font-mono tabular-nums font-bold outline-none focus:border-amber-500"
                   />
                 </div>
@@ -4287,9 +4328,11 @@ function POSView() {
                   <label className="block text-zinc-400 font-semibold mb-1">Teléfono / Celular</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={8}
                     placeholder="70000000"
                     value={newClientForm.phone}
-                    onChange={(e) => setNewClientForm({ ...newClientForm, phone: e.target.value })}
+                    onChange={(e) => setNewClientForm({ ...newClientForm, phone: e.target.value.replace(/\D/g, '').slice(0, 8) })}
                     className="w-full bg-[#0c0e12] border border-zinc-800 rounded-xl px-3 py-2 text-zinc-100 font-mono tabular-nums outline-none focus:border-amber-500"
                   />
                 </div>
@@ -4541,23 +4584,12 @@ function POSView() {
                     <tr>
                       <td className="py-2.5 px-4 flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                        <span>Cobros en efectivo (Ventas):</span>
+                        <span>Cobros de ventas del turno:</span>
                       </td>
                       <td className="py-2.5 px-4 text-right font-mono tabular-nums font-bold text-emerald-400">
-                        Bs. {closeRegisterStats.cashSales.toFixed(2)}
+                        Bs. {closeRegisterStats.totalSales.toFixed(2)}
                       </td>
                     </tr>
-                    {closeRegisterStats.digitalSales > 0 && (
-                      <tr>
-                        <td className="py-2.5 px-4 flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                          <span>Pagos digitales (Tarjeta / QR / Transferencia):</span>
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono tabular-nums font-bold text-amber-400">
-                          Bs. {closeRegisterStats.digitalSales.toFixed(2)}
-                        </td>
-                      </tr>
-                    )}
                   </tbody>
                 </table>
               </div>
@@ -4579,13 +4611,13 @@ function POSView() {
                 {/* Resumen Destacado */}
                 <div className="bg-emerald-950/25 border border-emerald-500/30 rounded-xl p-4 space-y-2 text-zinc-200 text-xs font-semibold">
                   <div className="flex justify-between items-center py-0.5">
-                    <span className="text-zinc-300">Efectivo apertura + dotaciones + ventas en efectivo:</span>
+                    <span className="text-zinc-300">Efectivo apertura + dotaciones + ventas del turno:</span>
                     <span className="font-mono tabular-nums font-bold text-zinc-100">
-                      Bs. {(closeRegisterStats.initialCash + (parseFloat(closeRegisterStats.totalAumentos || 0)) + closeRegisterStats.cashSales).toFixed(2)}
+                      Bs. {(closeRegisterStats.initialCash + (parseFloat(closeRegisterStats.totalAumentos || 0)) + closeRegisterStats.totalSales).toFixed(2)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center pt-2 border-t border-emerald-500/20 text-zinc-100 font-black text-sm">
-                    <span className="text-emerald-300">Efectivo físico esperado en gaveta:</span>
+                    <span className="text-emerald-300">Total esperado en cierre de caja:</span>
                     <span className="font-mono tabular-nums text-emerald-400 text-base font-extrabold">Bs. {closeRegisterStats.expectedCash.toFixed(2)}</span>
                   </div>
                 </div>

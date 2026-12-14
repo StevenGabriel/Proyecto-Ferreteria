@@ -407,19 +407,19 @@ function LandingPage() {
       </section>
 
       {/* 3. NUESTRA HISTORIA, MISIÓN Y VISIÓN (BASADO EN EL CASO DE ESTUDIO REAL) */}
-      <section id="historia" className="py-16 sm:py-20 border-b border-zinc-800/80 bg-[#12151c]/50 scroll-mt-16">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+      <section id="historia" className="py-12 sm:py-16 border-b border-zinc-800/80 bg-[#12151c]/50 scroll-mt-16">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-4">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-100 tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-100 tracking-tight text-balance">
                 Cómo nació Ferretería Casa y Construcción
               </h2>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Una solución creada desde la experiencia real de dirigir obras civiles y proyectos arquitectónicos en Cochabamba.
+                Creada desde la experiencia real de obra civil y arquitectura en Cochabamba.
               </p>
               <div className="bg-[#0c0e12] border border-zinc-800 rounded-xl p-5 space-y-3">
                 <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                  “Durante años, al ejecutar obras en la ciudad, encontrar accesorios sanitarios de presión, tuberías pluviales y herramientas confiables significaba perder media jornada recorriendo puestos dispersos en La Cancha o mercados mayoristas. Fundamos <strong>Casa y Construcción</strong> para que el profesional y las familias encuentren todo en un solo punto técnico, con precio justo y respaldo real.”
+                  “Fundamos <strong>Casa y Construcción</strong> para que profesionales y familias encuentren materiales sanitarios, pluviales y herramientas confiables en un solo punto técnico, sin recorrer puestos dispersos y con precio justo.”
                 </p>
                 <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400">
                   <span className="font-bold text-zinc-200">Dirección General · C&amp;C Ferretería</span>
@@ -428,22 +428,19 @@ function LandingPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 space-y-6">
-              <div className="bg-[#0c0e12] border border-zinc-800 rounded-2xl p-6 sm:p-8 space-y-4">
+            <div className="lg:col-span-7 space-y-5">
+              <div className="bg-[#0c0e12] border border-zinc-800 rounded-2xl p-6 space-y-3">
                 <h3 className="text-lg font-bold text-zinc-100">
                   De negocio familiar a referente técnico en Zona Sarco
                 </h3>
                 <p className="text-sm text-zinc-300 leading-relaxed max-w-[68ch]">
-                  <strong>Ferretería Casa y Construcción (C&amp;C)</strong> es una empresa familiar cochabambina con más de una década de experiencia en el sector ferretero. Fue impulsada por <strong>arquitectos e ingenieros civiles</strong> que identificaron la necesidad de contar con una comercial especializada donde la calidad técnica de los materiales y la asesoría de obra estén por encima de la improvisación.
-                </p>
-                <p className="text-sm text-zinc-300 leading-relaxed max-w-[68ch]">
-                  Inicialmente enfocada en resolver el abastecimiento de <strong>instalaciones sanitarias, pluviales y construcción general</strong>, la ferretería evolucionó de manera sostenida hasta consolidar un inventario amplio de herramientas eléctricas, insumos de obra gruesa, fijaciones, electricidad y pinturas controladas por lote y fecha de vencimiento.
+                  <strong>Ferretería Casa y Construcción (C&amp;C)</strong> es una empresa familiar cochabambina con más de 10 años de trayectoria, impulsada por <strong>arquitectos e ingenieros civiles</strong>. Inició en <strong>instalaciones sanitarias, pluviales y obra general</strong>, y hoy ofrece un catálogo amplio de herramientas, fijaciones, electricidad y pinturas controladas por lote y vencimiento.
                 </p>
               </div>
 
               {/* Misión y Visión lado a lado */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div className="bg-[#0c0e12] border border-zinc-800 rounded-2xl p-6 space-y-2.5">
+                <div className="bg-[#0c0e12] border border-zinc-800 rounded-2xl p-5 space-y-2">
                   <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -451,11 +448,11 @@ function LandingPage() {
                   </div>
                   <h3 className="text-base font-bold text-zinc-100">Nuestra Misión</h3>
                   <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                    Proveer materiales de construcción, insumos sanitarios, eléctricos y herramientas de calidad comprobada a contratistas, profesionales y hogares de Cochabamba, garantizando disponibilidad real de stock, precios transparentes y atención ágil sin tiempos de espera.
+                    Proveer materiales y herramientas de calidad a contratistas y hogares de Cochabamba con stock real, precios claros y atención ágil.
                   </p>
                 </div>
 
-                <div className="bg-[#0c0e12] border border-zinc-800 rounded-2xl p-6 space-y-2.5">
+                <div className="bg-[#0c0e12] border border-zinc-800 rounded-2xl p-5 space-y-2">
                   <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
@@ -463,7 +460,7 @@ function LandingPage() {
                   </div>
                   <h3 className="text-base font-bold text-zinc-100">Nuestra Visión</h3>
                   <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                    Consolidarnos como la ferretería líder en innovación operativa de la región, integrando control de inventario en tiempo real, pedidos digitales con QR Simple y asistencia técnica inteligente para impulsar el desarrollo constructivo del departamento.
+                    Ser la ferretería referente en innovación operativa de la región, integrando stock en tiempo real, pedidos con QR Simple y asistencia técnica inteligente.
                   </p>
                 </div>
               </div>

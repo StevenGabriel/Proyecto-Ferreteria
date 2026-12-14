@@ -380,9 +380,9 @@ function ClientCatalog() {
       return;
     }
 
-    const trimmedNit = checkoutNit.trim().toUpperCase();
-    if (trimmedNit && !/^(0|[1-9][0-9]{4,12}(-[0-9A-Z]{2})?)$/.test(trimmedNit)) {
-      setToastMessage("Ingresa un NIT o CI válido (solo números entre 5 y 13 dígitos, o 0).");
+    const trimmedNit = checkoutNit.trim();
+    if (trimmedNit && !/^(0|[1-9][0-9]{4,11})$/.test(trimmedNit)) {
+      setToastMessage("Ingresa un NIT o CI válido (solo números entre 5 y 12 dígitos, o 0).");
       setShowToast(true);
       setTimeout(() => setShowToast(false), 5000);
       return;
@@ -1789,9 +1789,10 @@ function ClientCatalog() {
                         </label>
                         <input
                           type="text"
-                          maxLength={16}
+                          inputMode="numeric"
+                          maxLength={12}
                           value={checkoutNit}
-                          onChange={(e) => setCheckoutNit(e.target.value.toUpperCase().replace(/[^0-9A-Z-]/g, ''))}
+                          onChange={(e) => setCheckoutNit(sanitizeDigitsOnly(e.target.value, 12))}
                           placeholder="NIT o CI para comprobante"
                           className="w-full bg-[#12151c] border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500/70 transition-colors duration-160 font-mono tabular-nums"
                         />

@@ -100,9 +100,22 @@ export async function generateInvoicePdf(receiptData, options = { openInTab: tru
   const fechaStr = receiptData.time || receiptData.fechaEmision || new Date().toLocaleString('es-BO');
   const nitCliente = receiptData.nit && receiptData.nit !== '0' ? receiptData.nit : (receiptData.documento || receiptData.nitCliente || '0');
   const razonSocial = (receiptData.cliente || receiptData.client || receiptData.razonSocial || receiptData.nombreCliente || 'CLIENTE GENERAL').toUpperCase();
-  const subtotal = parseFloat(receiptData.subtotal || receiptData.total || 0);
-  const discount = parseFloat(receiptData.descuento || receiptData.discount || 0);
+  const rawItems = receiptData.detalles || receiptData.items || receiptData.productos || [];
+  const itemsSum = rawItems.reduce((acc, it) => {
+    const q = parseFloat(it.cantidad || it.quantity || 1);
+    const p = parseFloat(it.precioUnitario || it.price || it.PrecioVenta || it.precio || 0);
+    const d = parseFloat(it.descuento || it.discount || 0);
+    return acc + parseFloat(it.subtotal || (q * p - d) || 0);
+  }, 0);
   const total = parseFloat(receiptData.total || 0);
+  let subtotal = parseFloat(receiptData.subtotal || 0);
+  let discount = parseFloat(receiptData.descuento || receiptData.discount || 0);
+  if (itemsSum > 0 && (subtotal <= 0 || Math.abs(subtotal - total) < 0.01) && itemsSum > total + 0.01 && discount <= 0) {
+    subtotal = itemsSum;
+    discount = Math.max(0, itemsSum - total);
+  } else if (subtotal <= 0) {
+    subtotal = total;
+  }
   const literalAmount = numeroALetras(total);
 
   // 1. ENCABEZADO SUPERIOR
@@ -182,7 +195,6 @@ export async function generateInvoicePdf(receiptData, options = { openInTab: tru
   const tableStartY = metaY + 4.5 + Math.max(1, splitRazon.length) * 3.8 + 2.5;
 
   // 4. TABLA DE DETALLES DE PRODUCTOS
-  const rawItems = receiptData.detalles || receiptData.items || receiptData.productos || [];
   const tableData = rawItems.map((it, idx) => {
     const itemCode = it.codigo || it.ProductoID || it.id || (140000 + idx).toString();
     const qty = parseFloat(it.cantidad || it.quantity || 1).toFixed(2);
